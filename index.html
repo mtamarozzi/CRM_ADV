@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM FVC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+    <!-- Tela de Login -->
+    <div id="login-screen" class="login-overlay">
+        <div class="login-card">
+            <div class="login-header">
+                <div class="logo">
+                    <img src="/logo.png" alt="CRM FVC Logo" width="80" height="80" style="border-radius: 50%; object-fit: cover; margin-bottom: 20px;">
+                    <div style="font-weight: 700; font-size: 1.5rem; color: var(--primary-blue);">CRM FVC</div>
+                </div>
+                <h2>Bem-vindo de volta</h2>
+                <p>Entre com suas credenciais para acessar o painel</p>
+            </div>
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="email">E-mail</label>
+                    <input type="email" id="email" placeholder="nome@empresa.com" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Senha</label>
+                    <input type="password" id="password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="login-btn" id="login-submit-btn">Entrar</button>
+            </form>
+            <div id="login-error" class="error-message" style="display: none;"></div>
+        </div>
+    </div>
+
+    <!-- App Principal (Escondido por padrão) -->
+    <div id="app" style="display: none;">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <img src="/logo.png" alt="CRM FVC Logo" width="40" height="40" style="border-radius: 50%; object-fit: cover;">
+                    <span>CRM FVC</span>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-page="dashboard">
+                    <i class="lucide-layout-dashboard"></i>
+                    <span>Painel</span>
+                </button>
+                <button class="nav-item" data-page="leads">
+                    <i class="lucide-users"></i>
+                    <span>Leads</span>
+                </button>
+                <button class="nav-item" data-page="conversas">
+                    <i class="lucide-message-square"></i>
+                    <span>Conversas</span>
+                </button>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-profile">
+                    <div class="avatar" id="user-avatar">??</div>
+                    <div class="user-info">
+                        <span class="user-name" id="user-name-display">Usuário</span>
+                        <span class="user-role">Gerente de Vendas</span>
+                    </div>
+                </div>
+                <button id="logout-btn" class="logout-btn-text">Sair</button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <header class="top-header">
+                <h1 id="page-title">Painel Geral</h1>
+                <div class="header-actions">
+                    <div class="search-bar">
+                        <i class="lucide-search"></i>
+                        <input type="text" placeholder="Pesquisar session_id...">
+                    </div>
+                    <button class="icon-btn"><i class="lucide-bell"></i></button>
+                    <button class="add-btn" id="open-add-modal"><i class="lucide-plus"></i> Novo Lead</button>
+                </div>
+            </header>
+
+            <section id="content-area" class="content-area">
+                <!-- Conteúdo será injetado aqui -->
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal Adicionar Lead -->
+    <div id="add-lead-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Cadastrar Novo Lead</h3>
+                <button class="close-modal" id="close-add-modal">&times;</button>
+            </div>
+            <form id="add-lead-form">
+                <div class="form-group">
+                    <label for="lead-phone">Número do WhatsApp (session_id)</label>
+                    <input type="text" id="lead-phone" placeholder="Ex: 5511999999999" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" id="cancel-add-modal">Cancelar</button>
+                    <button type="submit" class="btn-primary">Salvar Lead</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>
