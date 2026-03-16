@@ -563,3 +563,149 @@ td {
 .spin {
     animation: spin 1s linear infinite;
 }
+
+/* ========================================= */
+/* RESPONSIVIDADE (Mobile & Tablet)          */
+/* ========================================= */
+
+@media (max-width: 1200px) {
+    .dashboard-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 900px) {
+    .conversas-container {
+        flex-direction: column;
+        height: auto;
+    }
+    
+    .chat-list {
+        width: 100%;
+        max-height: 250px;
+    }
+
+    .chat-window {
+        min-height: 400px;
+    }
+}
+
+@media (max-width: 768px) {
+    #app {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        height: auto;
+        position: relative;
+        padding: 16px;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+        z-index: 10;
+    }
+
+    .sidebar-header .logo {
+        margin-bottom: 0;
+    }
+    
+    .sidebar-header .logo span {
+        display: none; /* Esconde texto da logo no mobile */
+    }
+
+    .sidebar-nav {
+        flex-direction: row;
+        gap: 20px;
+        flex: unset;
+        justify-content: center;
+    }
+
+    .nav-item {
+        padding: 8px;
+        width: auto;
+    }
+    
+    .nav-item span {
+        display: none; /* Esconde texto dos menus */
+    }
+
+    .sidebar-footer {
+        padding-top: 0;
+        border-top: none;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+    
+    .user-info {
+        display: none; /* Esconde nome e cargo do usuário no topo */
+    }
+    
+    .logout-btn-text {
+        margin-top: 0;
+    }
+
+    .top-header {
+        height: auto;
+        padding: 20px;
+        flex-direction: column;
+        gap: 15px;
+        align-items: flex-start;
+    }
+
+    .header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .search-bar {
+        width: 100%;
+        order: 3;
+        margin-top: 10px;
+    }
+
+    .content-area {
+        padding: 20px;
+    }
+
+    .dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    /* Modal Mobile Fix */
+    .modal-card {
+        width: 90%;
+        margin: 0 auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .table-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+    
+    .table-header h2 {
+        font-size: 1.1rem;
+    }
+
+    .table-actions {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+    }
+
+    /* Tabela scrollável no mobile */
+    .data-table-container {
+        overflow-x: auto;
+    }
+    
+    table {
+        min-width: 500px; /* Força scroll horizontal se a tela for menor */
+    }
+}
