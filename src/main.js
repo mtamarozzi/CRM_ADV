@@ -17,12 +17,8 @@ const navItems = document.querySelectorAll('.nav-item');
 const userAvatar = document.getElementById('user-avatar');
 const userNameDisplay = document.getElementById('user-name-display');
 
-// MODAL - Ads Lead
-const addLeadModal = document.getElementById('add-lead-modal');
-const openAddModalBtn = document.getElementById('open-add-modal');
-const closeAddModalBtn = document.getElementById('close-add-modal');
-const cancelAddModalBtn = document.getElementById('cancel-add-modal');
-const addLeadForm = document.getElementById('add-lead-form');
+// REFRESH BUTTON
+const refreshBtn = document.getElementById('refresh-dashboard-btn');
 
 // Pages Routing
 const pages = {
@@ -37,7 +33,7 @@ async function init() {
     console.log("🚀 CRM FVC Initializing...");
     checkUser();
     setupNavigation();
-    setupModalListeners();
+    setupRefreshListener();
 }
 
 // AUTH LOGIC
@@ -151,21 +147,34 @@ async function updateDashCounts() {
         }
 
         // 2. Daily Conversations
-        const { count: dailyCount } = await supabase
+        const { count: dailyCount, error: dailyError } = await supabase
             .from(TABLE_NAME)
             .select('*', { count: 'exact', head: true })
             .gte('created_at', startOfToday);
-        if (document.getElementById('dash-daily-count')) {
-            document.getElementById('dash-daily-count').textContent = dailyCount || 0;
+            
+        if (dailyError) {
+            console.warn("Daily count erro:", dailyError.message);
+            if (document.getElementById('dash-daily-count')) document.getElementById('dash-daily-count').textContent = 'N/A';
+            if (document.getElementById('dash-daily-footer')) document.getElementById('dash-daily-footer').innerHTML = '<span style="color:#ef4444">Falta coluna created_at</span>';
+        } else {
+            if (document.getElementById('dash-daily-count')) {
+                document.getElementById('dash-daily-count').textContent = dailyCount || 0;
+            }
         }
 
         // 3. Monthly Conversations
-        const { count: monthlyCount } = await supabase
+        const { count: monthlyCount, error: monthlyError } = await supabase
             .from(TABLE_NAME)
             .select('*', { count: 'exact', head: true })
             .gte('created_at', startOfMonth);
-        if (document.getElementById('dash-monthly-count')) {
-            document.getElementById('dash-monthly-count').textContent = monthlyCount || 0;
+            
+        if (monthlyError) {
+            if (document.getElementById('dash-monthly-count')) document.getElementById('dash-monthly-count').textContent = 'N/A';
+            if (document.getElementById('dash-monthly-footer')) document.getElementById('dash-monthly-footer').innerHTML = '<span style="color:#ef4444">Falta coluna created_at</span>';
+        } else {
+            if (document.getElementById('dash-monthly-count')) {
+                document.getElementById('dash-monthly-count').textContent = monthlyCount || 0;
+            }
         }
         
         // 4. Total Messages (approximated by row count)
@@ -359,36 +368,23 @@ function renderFullChatHistory(rows, sessionId) {
     container.scrollTop = container.scrollHeight;
 }
 
-// MODAL - NOVO LEAD
-function setupModalListeners() {
-    if (!openAddModalBtn) return;
-    openAddModalBtn.onclick = () => addLeadModal.style.display = 'flex';
-    closeAddModalBtn.onclick = () => addLeadModal.style.display = 'none';
-    cancelAddModalBtn.onclick = () => addLeadModal.style.display = 'none';
-    window.onclick = (e) => { if (e.target == addLeadModal) addLeadModal.style.display = 'none'; };
-
-    addLeadForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const phone = document.getElementById('lead-phone').value;
-        const submitBtn = addLeadForm.querySelector('button[type="submit"]');
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Gravando...';
-        try {
-            const { error } = await supabase.from(TABLE_NAME).insert([{ session_id: phone, message: [] }]); 
-            if (error) throw error;
-            addLeadModal.style.display = 'none';
-            addLeadForm.reset();
-            if (document.querySelector('.nav-item.active').getAttribute('data-page') === 'leads') {
-                renderLeads();
-            }
-            alert('Lead cadastrado!');
-        } catch (error) {
-            alert('Erro: ' + error.message);
-        } finally {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Salvar Lead';
+// REFRESH LISTENER
+function setupRefreshListener() {
+    if (!refreshBtn) return;
+    refreshBtn.addEventListener('click', () => {
+        const icon = refreshBtn.querySelector('i');
+        if (icon) icon.classList.add('spin');
+        
+        const activePage = document.querySelector('.nav-item.active');
+        if (activePage) {
+            const page = activePage.getAttribute('data-page');
+            if (pages[page]) pages[page]();
         }
-    };
+        
+        setTimeout(() => {
+            if (icon) icon.classList.remove('spin');
+        }, 800);
+    });
 }
 
 init();
