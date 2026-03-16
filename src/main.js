@@ -146,43 +146,61 @@ async function updateDashCounts() {
             document.getElementById('dash-contacts-count').textContent = uniqueContacts;
         }
 
-        // 2. Daily Conversations
-        const { count: dailyCount, error: dailyError } = await supabase
+        // Get the last message overall to use its ID for math
+        const { data: lastMsgOverall } = await supabase
             .from(TABLE_NAME)
-            .select('*', { count: 'exact', head: true })
-            .gte('created_at', startOfToday);
+            .select('id')
+            .order('id', { ascending: false })
+            .limit(1);
+        const lastOverallId = lastMsgOverall && lastMsgOverall.length > 0 ? lastMsgOverall[0].id : 0;
+
+        // 2. Daily Conversations
+        const { data: firstMsgToday, error: dailyError } = await supabase
+            .from(TABLE_NAME)
+            .select('id')
+            .gte('created_at', startOfToday)
+            .order('id', { ascending: true })
+            .limit(1);
             
         if (dailyError) {
-            console.warn("Daily count erro:", dailyError.message);
+            console.warn("Daily count error:", dailyError.message);
             if (document.getElementById('dash-daily-count')) document.getElementById('dash-daily-count').textContent = 'N/A';
             if (document.getElementById('dash-daily-footer')) document.getElementById('dash-daily-footer').innerHTML = '<span style="color:#ef4444">Falta coluna created_at</span>';
         } else {
+            let dailyCount = 0;
+            if (firstMsgToday && firstMsgToday.length > 0 && lastOverallId > 0) {
+                dailyCount = lastOverallId - firstMsgToday[0].id + 1;
+            }
             if (document.getElementById('dash-daily-count')) {
-                document.getElementById('dash-daily-count').textContent = dailyCount || 0;
+                document.getElementById('dash-daily-count').textContent = dailyCount;
             }
         }
 
         // 3. Monthly Conversations
-        const { count: monthlyCount, error: monthlyError } = await supabase
+        const { data: firstMsgMonth, error: monthlyError } = await supabase
             .from(TABLE_NAME)
-            .select('*', { count: 'exact', head: true })
-            .gte('created_at', startOfMonth);
+            .select('id')
+            .gte('created_at', startOfMonth)
+            .order('id', { ascending: true })
+            .limit(1);
             
         if (monthlyError) {
+            console.warn("Monthly count error:", monthlyError.message);
             if (document.getElementById('dash-monthly-count')) document.getElementById('dash-monthly-count').textContent = 'N/A';
             if (document.getElementById('dash-monthly-footer')) document.getElementById('dash-monthly-footer').innerHTML = '<span style="color:#ef4444">Falta coluna created_at</span>';
         } else {
+            let monthlyCount = 0;
+            if (firstMsgMonth && firstMsgMonth.length > 0 && lastOverallId > 0) {
+                monthlyCount = lastOverallId - firstMsgMonth[0].id + 1;
+            }
             if (document.getElementById('dash-monthly-count')) {
-                document.getElementById('dash-monthly-count').textContent = monthlyCount || 0;
+                document.getElementById('dash-monthly-count').textContent = monthlyCount;
             }
         }
         
-        // 4. Total Messages (approximated by row count)
-        const { count: totalCount } = await supabase
-            .from(TABLE_NAME)
-            .select('*', { count: 'exact', head: true });
+        // 4. Total Messages (using highest ID)
         if (document.getElementById('dash-total-messages')) {
-            document.getElementById('dash-total-messages').textContent = totalCount || 0;
+            document.getElementById('dash-total-messages').textContent = lastOverallId || 0;
         }
 
     } catch (e) {
