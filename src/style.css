@@ -600,12 +600,20 @@ td {
         height: auto;
         position: relative;
         padding: 16px;
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: flex-start;
         border-right: none;
         border-bottom: 1px solid var(--border-color);
         z-index: 10;
+        gap: 16px;
+    }
+
+    .sidebar-header {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
     }
 
     .sidebar-header .logo {
@@ -613,26 +621,33 @@ td {
     }
     
     .sidebar-header .logo span {
-        display: none; /* Esconde texto da logo no mobile */
+        display: inline; /* Esconde texto da logo no mobile */
     }
 
     .sidebar-nav {
         flex-direction: row;
-        gap: 20px;
+        gap: 10px;
         flex: unset;
-        justify-content: center;
+        width: 100%;
+        justify-content: space-between;
     }
 
     .nav-item {
-        padding: 8px;
+        padding: 10px;
         width: auto;
+        flex: 1;
+        justify-content: center;
     }
     
     .nav-item span {
-        display: none; /* Esconde texto dos menus */
+        display: inline; /* Mostra texto dos menus */
+        font-size: 0.9rem;
     }
 
     .sidebar-footer {
+        position: absolute;
+        top: 16px;
+        right: 16px;
         padding-top: 0;
         border-top: none;
         display: flex;
