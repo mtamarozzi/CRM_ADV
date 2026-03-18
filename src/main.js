@@ -303,24 +303,24 @@ window.exportToCSV = async () => {
         const uniqueLeads = [...new Set(data.map(l => l.session_id))];
         
         // Montar CSV
-        let csvContent = "Telefone,Status,Data Exportado\\n";
+        let csvContent = "Telefone,Status,Data Exportado\n";
         const todayStr = new Date().toLocaleDateString('pt-BR');
 
         uniqueLeads.forEach(sid => {
-            const sidDigits = String(sid).replace(/\\D/g, '').slice(-8);
+            const sidDigits = String(sid).replace(/\D/g, '').slice(-8);
             const isEmNegociacao = sidDigits ? cobrancaSet.has(sidDigits) : false;
             const statusStr = isEmNegociacao ? 'Em Negociação' : 'Ativo';
             
             // Format to ensure Excel renders correctly without stripping zeros
-            csvContent += `="+\${sid}",\${statusStr},\${todayStr}\\n`;
+            csvContent += `="+"${sid}","${statusStr}","${todayStr}"\n`;
         });
         
         // Bom para caracteres acentuados (UTF-8) no Excel:
-        const blob = new Blob(["\\ufeff", csvContent], { type: 'text/csv;charset=utf-8;' });
+        const blob = new Blob(["\ufeff", csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `Leads_CRM_\${new Date().toISOString().split('T')[0]}.csv`);
+        const timeStr = new Date().toLocaleTimeString('pt-BR').replace(/:/g, 'h').substring(0, 5);
+        link.setAttribute("download", `Leads_CRM_${new Date().toISOString().split('T')[0]}_${timeStr}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -457,7 +457,7 @@ function renderFullChatHistory(rows, sessionId) {
 
     container.innerHTML = allMessages.map(msg => {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
-        const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot');
+        const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
 
         return `
@@ -478,11 +478,26 @@ function setupRealtime() {
     window.chatSubscription = supabase.channel('mensagens_novas')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE_NAME }, payload => {
             const newRow = payload.new;
-            // Se o chat recebido for igual ao aberto no momento
+            console.log("🔔 Realtime Nova mensagem recebida de", newRow.session_id);
+            
+            // 1. Atualiza o chat aberto, se for do mesmo lead
             if (window.currentChatSession === newRow.session_id) {
                 appendChatMessage(newRow);
             }
-            console.log("Nova mensagem recebida de", newRow.session_id);
+            
+            // 2. Atualiza a lista lateral se a aba Conversas estiver aberta
+            const conversasContainer = document.querySelector('.conversas-container');
+            if (conversasContainer) {
+                // Ao invés de redesenhar tudo, idealmente você moveria o lead pro topo
+                // Mas por simplicidade, podemos chamar fetchConversas:
+                fetchConversas();
+            }
+            
+            // 3. Atualiza a tela de Dashboard se ela estiver renderizada
+            const dashDiv = document.getElementById('dash-totals-mflow');
+            if (dashDiv && typeof fetchDashboardData === 'function') {
+                fetchDashboardData();
+            }
         })
         .subscribe();
 }
@@ -504,7 +519,7 @@ function appendChatMessage(row) {
 
     const htmlToAppend = msgsToAppend.map(msg => {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
-        const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot');
+        const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
 
         return `

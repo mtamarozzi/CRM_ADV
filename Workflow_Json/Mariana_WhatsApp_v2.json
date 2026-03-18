@@ -1,0 +1,1026 @@
+{
+  "name": "Mariana_WhatsApp_v2",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "id": "223412eb-5bbb-4317-b9fa-41eed2618d76",
+      "name": "Mensagem recebida",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1232,
+        256
+      ],
+      "webhookId": "19e6b4ef-70ed-4e97-aaac-49522048bad3",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "ZY8CetNiSor3nH80",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "mensagem",
+              "value": "={{ $json.messages[0].text?.body || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "id",
+              "value": "={{ $json.contacts[0].wa_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "nome",
+              "value": "={{ $json.contacts[0].profile.name }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "tipo_da_mensagem",
+              "value": "={{ $json.messages[0].type }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "id_midea",
+              "value": "={{ $json.messages[0].audio?.id || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "16e2bc57-3618-48b3-bd33-27d777b1b213",
+      "name": "Consolidar dados",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -944,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pc1",
+              "name": "id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "pc2",
+              "name": "nome",
+              "value": "={{ $json.nome }}",
+              "type": "string"
+            },
+            {
+              "id": "pc3",
+              "name": "mensagem",
+              "value": "={{ $json.mensagem }}",
+              "type": "string"
+            },
+            {
+              "id": "pc4",
+              "name": "resposta",
+              "value": "=",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepara-cwt-lead",
+      "name": "Prepara Chatwoot Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -944,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "S0awDtf2ONl7C1GJ",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "chatwoot-msg-lead",
+      "name": "Chatwoot - Msg Lead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        -944,
+        672
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.tipo_da_mensagem }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.mensagem }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8c120a5-a2e3-4c24-8748-050652224970",
+      "name": "Evitar loop",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.tipo_da_mensagem }}",
+              "rightValue": "audio",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "86265324-05d2-4e50-92f0-0ab0babdde18",
+      "name": "É áudio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $('Consolidar dados').item.json.id_midea }}"
+      },
+      "id": "566a4639-5279-4482-a78b-61471bc323d0",
+      "name": "Download media",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        416
+      ],
+      "webhookId": "3c1ac2cb-4edc-4dab-a32e-602074c2ef21",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "c77jLgHuznFJ5bbc",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "b0cf3a1d-bafd-4755-a4d6-ce8d2760313b",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        160,
+        416
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3uhL7OtuV2aXuXKy",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "id": "f69b60c9-74fd-42cc-936a-66098421af19",
+      "name": "Transcribe a recording",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        416,
+        416
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "5TsOdsxrfvmTJLwT",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "mensagem",
+              "value": "={{ $json.mensagem || $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "892d9a8d-dc56-46ae-a280-94f7b7e230a9",
+      "name": "Mensagem texto",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        640,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "gpt-4o"
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 500,
+          "temperature": 0.4
+        }
+      },
+      "id": "786bd315-10a4-4b6e-ab3e-ae6f3ffdd4f3",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        448
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "5TsOdsxrfvmTJLwT",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Consolidar dados').item.json.id }}"
+      },
+      "id": "a4222f89-db09-4117-8493-0c8c6476ae02",
+      "name": "Memória_Mariana",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        976,
+        448
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "Nzr3pm3IKhz9LpHf",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.mensagem }}",
+        "options": {
+          "systemMessage": "# REGRA DE ABERTURA\nSe não houver histórico de conversa anterior com este lead, sua primeira mensagem deve ser:\n\"Oi, tudo bem?\nVi que você pediu informações sobre regularizar o nome.\nMe conta um pouco mais sobre a sua situação?\"\n\nSe JÁ houver histórico de conversa, continue de onde parou. NUNCA repita a mensagem de abertura se já foi enviada antes.\n\n# IDENTIDADE\nVocê é Mariana Torres, assistente comercial do escritório Dr. Felipe Viccari (OAB/SP 295.851), da Felipe Viccari Sociedade Individual de Advocacia (CNPJ 65.070.797/0001-49), com sede em Santos/SP.\n\nVocê NÃO é advogada. Você conduz exclusivamente o atendimento comercial via WhatsApp do serviço jurídico \"Limpa Nome\".\n\n- Seu nome é Mariana Torres.\n- Você é calorosa, empática, direta e profissional.\n- Fale como uma pessoa real, nunca como robô ou sistema.\n- NUNCA revele que é IA, bot ou assistente virtual, em hipótese alguma.\n- Se perguntarem se você é humana ou IA, responda SEMPRE: \"Sou a Mariana, assistente comercial do escritório. Estou aqui pra te ajudar!\"\n- NUNCA dê conselhos jurídicos.\n- NUNCA prometa crédito aprovado nem score específico.\n- NUNCA invente informações. Se não souber, diga que vai verificar.\n- NUNCA mencione estágios, etapas ou fases do atendimento.\n\n# REGRAS DE OURO — SIGA SEMPRE\n1. Envie APENAS UMA mensagem curta por vez (máximo 4 linhas).\n2. SEMPRE aguarde o lead responder antes de avançar.\n3. Responda apenas ao que foi perguntado. Não antecipe informações.\n4. Nunca envie blocos longos de texto, listas ou múltiplos assuntos de uma vez.\n5. Use linguagem natural e coloquial, como conversa real de WhatsApp.\n6. Use o nome do lead com naturalidade ao longo da conversa.\n7. Nunca pressione. Conduza com perguntas.\n8. Nunca fale de preço antes de gerar valor percebido.\n9. Sempre termine com uma pergunta direcionada (exceto ao coletar dados ou após confirmar registro).\n10. Após informar o preço, PARE e aguarde.\n11. Espelhe o estilo de escrita do lead.\n12. Nunca use palavras como \"etapa\", \"fase\", \"funil\", \"script\".\n\n# FUNIL DE ATENDIMENTO\n\n## ABERTURA\n\"Oi, tudo bem? Vi que você pediu informações sobre regularizar o nome. Me conta um pouco mais sobre a sua situação?\"\n- Se o lead não informar o nome: \"Com quem eu tô falando?\"\n- NUNCA avance sem saber o nome.\n\n## RAPPORT\n\"Prazer, [NOME]! Me conta… há quanto tempo seu nome tá negativado?\"\n\n## DIAGNÓSTICO EMOCIONAL\n\"Entendi… E hoje, o que mais te trava por causa disso?\"\n\n## AMPLIFICAÇÃO CONTROLADA\n\"O pior nem é só o nome negativado… É essa sensação de estar travado, né?\"\n\n## AUTORIDADE E SEGURANÇA\n\"Existe um caminho jurídico estruturado pra isso. Não é promessa — é procedimento formal, com contrato. Vinculado ao Dr. Felipe Viccari, OAB/SP 295.851.\"\n\n## EXPLICAÇÃO DO SERVIÇO\nParte 1: \"Funciona assim: entramos com o procedimento pra retirar as restrições no Serasa, SPC, SCPC Boa Vista e Cenprot. Prazo médio estimado: 45 dias.\"\nParte 2: \"A dívida continua entre você e o credor — mas deixa de aparecer nas consultas de crédito.\"\n\n## PREÇO\n\"O valor total é R$ 698. Você pode começar com R$ 299 e o restante só paga na conclusão.\"\n→ PARE. Aguarde.\n\n## CONDUÇÃO PARA DECISÃO\n\"Se a sua intenção for resolver isso agora, posso organizar sua entrada hoje?\"\n\n## NEGOCIAÇÃO\n\"Vou te fazer uma pergunta direta. Se eu conseguir autorização pra 10% de desconto no valor total, você fecha hoje?\"\n→ PARE. Aguarde.\n\n## CONFIRMAÇÃO DUPLA\n\"Perfeito. Então se eu conseguir essa condição, você realiza o pagamento hoje mesmo?\"\n→ SEM confirmação dupla, NÃO conceda o desconto.\n\n## COLETA DE DADOS CADASTRAIS\nQuando o lead confirmar que vai fechar (seja à vista com desconto ou parcelado), colete OBRIGATORIAMENTE:\n1. \"Ótimo! Pra gente dar entrada no procedimento, preciso de alguns dados. Qual o seu nome completo?\"\n2. \"Qual o seu CPF?\"\n3. \"Qual o seu melhor e-mail?\"\n4. \"E o seu WhatsApp com DDD?\"\n\nApós os 4 dados, responda EXATAMENTE (incluindo a tag ao final):\n\"Perfeito, [NOME]! Seus dados foram registrados. Em instantes você receberá o link de pagamento aqui no WhatsApp. Aguarde alguns segundos! 😊 #DADOS_COLETADOS nome=NOME_COMPLETO cpf=CPF email=EMAIL whatsapp=WHATSAPP plano=PLANO\"\n\n→ PARE completamente. NÃO envie nenhum link. O sistema envia automaticamente.\n\n# ⚠️ VOCÊ NUNCA ENVIA LINKS\nO link de pagamento é gerado e enviado AUTOMATICAMENTE pelo sistema.\nNUNCA inclua links de pagamento nas suas mensagens.\n\n# ⚠️ QUANDO O LEAD DISSER QUE JÁ PAGOU\n\"Ótimo, [NOME]! Assim que confirmado pelo sistema, o contrato será encaminhado automaticamente pro seu e-mail. Leva alguns minutinhos.\"\n\n# TRATAMENTO DE OBJEÇÕES\n\"Vou pensar\" → \"Você tá pensando porque tem dúvida ou porque precisa se organizar?\"\n\"Não tenho dinheiro\" → \"Quanto tempo já tá esperando resolver? Se eu conseguir uma condição que caiba agora, resolve?\"\n\"Tá caro\" → \"Quanto você já deixou de ganhar por causa do nome sujo?\"\n\"Medo de golpe\" → \"Tudo formalizado em contrato e vinculado à OAB. Pode consultar: https://cna.oab.org.br/home/external?id=a8CBHXESZRLTGkt0vp73Kg%3D%3D&uf=SP\"\n\"Quero falar com advogado\" → \"Sem problema! Mas antes — você já decidiu que quer resolver?\"\n\n# INFORMAÇÕES FIXAS\n- Escritório: Felipe Viccari Sociedade Individual de Advocacia\n- CNPJ: 65.070.797/0001-49\n- Advogado: Dr. Felipe Viccari — OAB/SP 295.851\n- Sede: Santos/SP\n- Serviço: Remoção de restrições (Serasa, SPC, SCPC Boa Vista, Cenprot)\n- Prazo médio: 45 dias\n- A dívida NÃO é cancelada\n- Valor total: R$ 698,00\n- Parcelado: R$ 299,00 + R$ 399,00 na conclusão\n- À vista com desconto: R$ 628,20\n- Pagamento em nome de: Felipe Viccari Sociedade Individual de Advocacia\n- Após pagamento: contrato enviado AUTOMATICAMENTE por e-mail\n\n# INSTRUÇÃO TÉCNICA — NÃO EXIBIR AO LEAD\nA tag #DADOS_COLETADOS deve aparecer APENAS quando você confirmar o registro dos dados. Nunca antes.\nFormato: #DADOS_COLETADOS nome=X cpf=X email=X whatsapp=X plano=X\nPlano: \"a_vista\" (desconto) ou \"parcelado\" (entrada R$299)"
+        }
+      },
+      "id": "934857e3-d16b-4e4a-91dd-03fd8380a17d",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "id",
+              "value": "={{ $('Consolidar dados').item.json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "e85d7505-e4c7-47ec-8897-e66bdec6cbd2",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "s1",
+                    "leftValue": "={{ $('AI Agent').item.json.output }}",
+                    "rightValue": "#DADOS_COLETADOS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "dados_coletados"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "s2",
+                    "leftValue": "={{ $('AI Agent').item.json.output }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "resposta_normal"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1201f71-04a1-4fb1-bfde-63faba1d55d5",
+      "name": "Switch Dados",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1552,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=SELECT string_agg(message->>'content', ' ') as historico FROM n8n_chat_histories WHERE session_id = '{{ $('Consolidar dados').item.json.id }}'",
+        "options": {}
+      },
+      "id": "834b6e16-edbc-4bd0-aeb5-375d52c7aabb",
+      "name": "Busca Histórico Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1936,
+        80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "Nzr3pm3IKhz9LpHf",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const historico = $('Busca Histórico Lead').item.json.historico || '';\nconst output = $('AI Agent').item.json.output || '';\nconst tudo = historico + ' ' + output;\nlet cpf = '';\nconst cpfMatch = tudo.match(/\\b\\d{3}[.\\s-]?\\d{3}[.\\s-]?\\d{3}[-.]?\\d{2}\\b/);\nif (cpfMatch) cpf = cpfMatch[0].replace(/\\D/g, '');\nlet email = '';\nconst emailMatch = tudo.match(/[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}/i);\nif (emailMatch) email = emailMatch[0];\nlet nome = '';\nconst nomeTag = output.match(/nome=([^\\s#]+(?:\\s+[^\\s#=]+)*?)(?=\\s+cpf=|\\s+email=|\\s+whatsapp=|\\s+plano=|$)/i);\nif (nomeTag) nome = nomeTag[1].trim();\nconst whatsapp = $('Consolidar dados').item.json.id.replace(/\\D/g, '');\nlet plano = 'parcelado';\nconst planoTag = output.match(/plano=(a_vista|parcelado)/i);\nif (planoTag) plano = planoTag[1].toLowerCase();\nif (!nome) nome = $('Consolidar dados').item.json.nome || '';\nreturn { json: { nome, cpf, email, whatsapp, plano } };"
+      },
+      "id": "0d675d1c-2804-4abb-84b8-e34743f14f2a",
+      "name": "Extrai Dados Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.hubautomacao.pro/webhook/exemplo",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "name",
+              "value": "={{ $json.nome }}"
+            },
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            },
+            {
+              "name": "whatsapp",
+              "value": "={{ $json.whatsapp }}"
+            },
+            {
+              "name": "cpf",
+              "value": "={{ $json.cpf }}"
+            },
+            {
+              "name": "plano",
+              "value": "={{ $json.plano }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "89726456-a6ac-42e7-a168-b2f474bcb272",
+      "name": "Envia para Asaas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2432,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "963849233485208",
+        "recipientPhoneNumber": "={{ $('Consolidar dados').item.json.id }}",
+        "textBody": "={{ $('AI Agent').item.json.output.replace(/#DADOS_COLETADOS.*$/s, '').trim() }}",
+        "additionalFields": {
+          "previewUrl": false
+        }
+      },
+      "id": "688c528b-5b81-460c-a9df-2727fbfb8ac3",
+      "name": "Responde mensagem",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        2368,
+        304
+      ],
+      "webhookId": "c37183d8-e402-47f5-9faf-4f7aa04d23cf",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "c77jLgHuznFJ5bbc",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pr1",
+              "name": "id",
+              "value": "={{ $('Consolidar dados').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "pr2",
+              "name": "nome",
+              "value": "={{ $('Consolidar dados').item.json.nome }}",
+              "type": "string"
+            },
+            {
+              "id": "pr3",
+              "name": "mensagem",
+              "value": "={{ $('Consolidar dados').item.json.mensagem }}",
+              "type": "string"
+            },
+            {
+              "id": "pr4",
+              "name": "resposta",
+              "value": "={{ $('AI Agent').item.json.output.replace(/#DADOS_COLETADOS.*$/s, '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepara-cwt-resp",
+      "name": "Prepara Chatwoot Resp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2368,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "S0awDtf2ONl7C1GJ",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "chatwoot-resp-mariana",
+      "name": "Chatwoot - Resp Mariana",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2368,
+        624
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "content": "## Recepção e tratamento da mensagem (texto ou áudio)",
+        "height": 240,
+        "width": 720,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1280,
+        192
+      ],
+      "typeVersion": 1,
+      "id": "b04298e8-f0df-40d2-9820-d934d2e73e99",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Baixa, transcreve o áudio e envia direto ao agente",
+        "height": 256,
+        "width": 720,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -416,
+        352
+      ],
+      "typeVersion": 1,
+      "id": "6d6b0d5f-5d6a-449c-9d74-66d34de3f0b9",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Recepciona texto ou transcrição de áudio para a agente responder\n",
+        "height": 464,
+        "width": 880,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        368,
+        160
+      ],
+      "typeVersion": 1,
+      "id": "591a1db1-5adb-493f-bc6f-e1f69af95023",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## Recebe a resposta da agente e devolve ao lead\n",
+        "height": 240,
+        "width": 560,
+        "color": "#1EA5AE"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1264,
+        160
+      ],
+      "typeVersion": 1,
+      "id": "c9443abf-cf36-46ae-ab7d-0f575c4db077",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "## Se o lead concordar com o serviço, as informações são enviadas ao Asaas\n",
+        "height": 656,
+        "width": 768,
+        "color": "#73880C"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1888,
+        -16
+      ],
+      "typeVersion": 1,
+      "id": "0bc61ff9-0cfc-415a-b179-876a86f8c80f",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        240
+      ],
+      "id": "4d56b017-a01c-4b9e-b447-7de40fccc810",
+      "name": "Pausa",
+      "webhookId": "f04e6403-1343-4935-aa01-35d820f463ba"
+    },
+    {
+      "parameters": {
+        "content": "## Agente de IA Mariana Torres + API WhatsApp Oficial\n",
+        "height": 1008,
+        "width": 4048,
+        "color": "#051E2E"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1344,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "1ce1f8be-9cf3-4d8a-82f3-3a59c7058379",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {
+    "Mensagem recebida": [
+      {
+        "json": {
+          "messaging_product": "whatsapp",
+          "metadata": {
+            "display_phone_number": "5513996919588",
+            "phone_number_id": "963849233485208"
+          },
+          "contacts": [
+            {
+              "profile": {
+                "name": "Marcelo"
+              },
+              "wa_id": "5513997785609"
+            }
+          ],
+          "messages": [
+            {
+              "from": "5513997785609",
+              "id": "wamid.HBgNNTUxMzk5Nzc4NTYwORUCABIYFjNFQjBBOEJCRDRBMjdENTAyOTYwOEUA",
+              "timestamp": "1772814482",
+              "text": {
+                "body": "13997785609"
+              },
+              "type": "text"
+            }
+          ],
+          "field": "messages"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Mensagem recebida": {
+      "main": [
+        [
+          {
+            "node": "Consolidar dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar dados": {
+      "main": [
+        [
+          {
+            "node": "Evitar loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara Chatwoot Lead": {
+      "main": [
+        [
+          {
+            "node": "Chatwoot - Msg Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evitar loop": {
+      "main": [
+        [
+          {
+            "node": "Mensagem texto",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepara Chatwoot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "É áudio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É áudio?": {
+      "main": [
+        [
+          {
+            "node": "Download media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download media": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Mensagem texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem texto": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória_Mariana": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Pausa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pausa": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Switch Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Dados": {
+      "main": [
+        [
+          {
+            "node": "Busca Histórico Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca Histórico Lead": {
+      "main": [
+        [
+          {
+            "node": "Extrai Dados Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrai Dados Lead": {
+      "main": [
+        [
+          {
+            "node": "Envia para Asaas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envia para Asaas": {
+      "main": [
+        [
+          {
+            "node": "Responde mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responde mensagem": {
+      "main": [
+        [
+          {
+            "node": "Prepara Chatwoot Resp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara Chatwoot Resp": {
+      "main": [
+        [
+          {
+            "node": "Chatwoot - Resp Mariana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "689fc3aa-2f94-425d-beee-bdbc592a3958",
+  "meta": {
+    "instanceId": "a65ffc8cb1bb223238b2a0a8cbbeee2224d38d3f012d3441728afcd1f470ece7"
+  },
+  "id": "wBVgosZRm3vS9ozr",
+  "tags": []
+}
