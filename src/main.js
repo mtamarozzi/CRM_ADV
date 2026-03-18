@@ -248,7 +248,7 @@ async function fetchLeads() {
         
         const cobrancaSet = new Set((cobrancaRes.data || []).flatMap(r => {
             const numbers = [r.session_id, r.whatsapp, r.telefone].filter(Boolean);
-            return numbers.map(n => String(n).replace(/\\D/g, '').slice(-8));
+            return numbers.map(n => String(n).replace(/\D/g, '').slice(-8));
         }));
 
         const body = document.getElementById('leads-body');
@@ -257,13 +257,28 @@ async function fetchLeads() {
         if (data && data.length > 0) {
             const uniqueLeads = [...new Set(data.map(l => l.session_id))];
             body.innerHTML = uniqueLeads.map(sid => {
-                const sidDigits = String(sid).replace(/\\D/g, '').slice(-8);
+                const sidDigits = String(sid).replace(/\D/g, '').slice(-8);
                 const inCobranca = sidDigits ? cobrancaSet.has(sidDigits) : false;
+                
+                let iaResumoIcon = '';
+                if (inCobranca) {
+                    const cLead = cobrancaRes.data.find(r => {
+                        const n = [r.session_id, r.whatsapp, r.telefone].filter(Boolean);
+                        return n.some(x => String(x).replace(/\D/g, '').slice(-8) === sidDigits);
+                    });
+                    if (cLead && cLead.resumo_ia) {
+                        iaResumoIcon = `<div title="${cLead.resumo_ia.replace(/"/g, '&quot;')}" style="cursor:help; display:inline-flex; align-items:center; color:#8b5cf6; font-size:0.85rem; margin-top:4px;"><i class="lucide-bot" style="margin-right:4px;"></i> IA Perfil</div>`;
+                    }
+                }
+                
                 const badgeClass = inCobranca ? 'badge-conversao' : 'badge-lead';
                 const badgeText = inCobranca ? 'Negociação' : 'Ativo';
                 return `
                 <tr>
-                    <td style="font-weight: 600;">${sid || 'N/A'}</td>
+                    <td>
+                        <div style="font-weight: 600;">${sid || 'N/A'}</div>
+                        ${iaResumoIcon}
+                    </td>
                     <td><span class="badge ${badgeClass}">${badgeText}</span></td>
                     <td><button class="icon-btn" onclick="window.viewLeadConversation('${sid}')">Abrir Conversa</button></td>
                 </tr>
@@ -601,6 +616,7 @@ function renderKanbanCard(lead) {
     const whatsapp = lead.whatsapp || lead.session_id || 'N/A';
     const cpf = lead.cpf || '';
     const dataCriacao = lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : '';
+    const resumoIA = lead.resumo_ia || '';
     
     return `
         <div class="kanban-card">
@@ -611,6 +627,11 @@ function renderKanbanCard(lead) {
                 ${cpf ? `<div style="margin-top:4px"><i class="lucide-file-text" style="font-size:0.8rem"></i> CPF: ${cpf}</div>` : ''}
                 ${dataCriacao ? `<div style="margin-top:4px"><i class="lucide-calendar" style="font-size:0.8rem"></i> Inserido: ${dataCriacao}</div>` : ''}
             </div>
+            ${resumoIA ? `
+            <div class="ia-summary" style="margin-top:10px; padding:8px; background:var(--bg-light); border-left:3px solid #8b5cf6; font-size:0.8rem; color:var(--text-light); border-radius:4px;">
+                <strong style="color:#8b5cf6;"><i class="lucide-bot" style="font-size:0.8rem; margin-right:4px;"></i>Resumo da IA:</strong><br/>
+                ${resumoIA.replace(/\n/g, '<br/>')}
+            </div>` : ''}
             <div class="k-card-actions">
                 <button class="icon-btn" title="Abrir Conversa" onclick="window.viewLeadConversation('${lead.session_id}')"><i class="lucide-message-square" style="font-size:1rem"></i></button>
             </div>
