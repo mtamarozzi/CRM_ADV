@@ -186,7 +186,9 @@ function renderDashboard() {
             </div>
             <div class="stat-card">
                 <div class="stat-header"><span>Distribuição de Leads</span><i data-lucide="pie-chart"></i></div>
-                <canvas id="leads-pie-chart" height="200"></canvas>
+                <div style="position:relative; height:220px; width:100%; overflow:hidden;">
+                    <canvas id="leads-pie-chart"></canvas>
+                </div>
             </div>
         </div>
     `;
@@ -319,7 +321,7 @@ async function renderDashboardCharts() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                layout: { padding: 30 },
+                layout: { padding: 5 },
                 plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 15, color: '#64748b' } } },
                 cutout: '70%'
             }
