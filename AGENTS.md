@@ -209,3 +209,17 @@ This project includes 7 n8n-skills located in `./n8n-skills-main/skills/`:
 | n8n Node Configuration | `n8n-node-configuration/` | Configuring nodes, AI workflows |
 | n8n Code JavaScript | `n8n-code-javascript/` | Writing JS in Code nodes |
 | n8n Code Python | `n8n-code-python/` | Writing Python in Code nodes |
+
+## Stitch Design Skills Available
+
+This project includes 7 Stitch skills located in `./skills/stitch/`:
+
+| Skill | Folder | Activates When |
+|-------|--------|---------------|
+| Stitch Design Expert | `stitch-design/` | Unified entry point for Stitch design work (UI/UX, generation) |
+| Enhance Prompt | `enhance-prompt/` | Optimizing design prompts for high-fidelity output |
+| React Components | `react-components/` | Converting Stitch designs to React component systems |
+| Shadcn UI | `shadcn-ui/` | Specific design workflows using Shadcn/UI patterns |
+| Stitch Loop | `stitch-loop/` | Iterative screen adjustments and consistency management |
+| Design Markdown | `design-md/` | Generating and maintaining `.stitch/DESIGN.md` |
+| Remotion | `remotion/` | Video content generation from Stitch designs |

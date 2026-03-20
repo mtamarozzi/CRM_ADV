@@ -1,0 +1,15 @@
+{
+  "name": "crm-demo-video",
+  "version": "1.0.0",
+  "description": "Premium CRM FVC Demonstration Video",
+  "scripts": {
+    "start": "remotion preview src/Root.tsx",
+    "build": "remotion render WalkthroughComposition out.mp4"
+  },
+  "dependencies": {
+    "remotion": "^4.0.0",
+    "@remotion/transitions": "^4.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  }
+}

@@ -547,7 +547,7 @@
         {
             "parameters": {
                 "operation": "executeQuery",
-                "query": "SELECT string_agg(message->>'content', '\\n' ORDER BY created_at) as historico FROM n8n_chat_histories WHERE session_id = '{{ $json.telefone }}';",
+                "query": "SELECT string_agg(message->>'content', '\\n' ORDER BY created_at) as historico FROM n8n_chat_histories WHERE session_id = '{{ $('Pega os Dados do Agendamento').item.json['whatsapp usuario'] }}';",
                 "options": {}
             },
             "id": "4716626f-1267-4207-8e43-ea83f3c0f2df",
@@ -555,8 +555,8 @@
             "type": "n8n-nodes-base.postgres",
             "typeVersion": 2.2,
             "position": [
-                1120,
-                480
+                1344,
+                220
             ],
             "credentials": {
                 "postgres": {
@@ -568,9 +568,9 @@
         {
             "parameters": {
                 "promptType": "define",
-                "text": "={{ $json.historico }}",
+                "text": "=HIST\u00d3RICO BRUTO DO CHAT:\n{{ $json.historico }}\n\n====================\nAGORA CUMPRA SUA TAREFA: O texto acima foi uma conversa entre um rob\u00f4 e o cliente. \nVoc\u00ea \u00e9 um ANALISTA SUPERVISOR DE VENDAS. A sua \u00fanica miss\u00e3o \u00e9 gerar um Resumo de Perfil deste cliente para os humanos do CRM lerem. \n- Fale em TERCEIRA PESSOA (comece com 'O lead...' ou 'O cliente...').\n- Resuma em no m\u00e1ximo 35 palavras a situa\u00e7\u00e3o dele (qual a d\u00edvida, o que ele comprou).\n- \u00c9 EXTREMAMENTE PROIBIDO responder ao cliente ou usar primeira pessoa.",
                 "options": {
-                    "systemMessage": "Voc\u00ea \u00e9 um assistente do CRM FVC. Sua tarefa \u00fanica \u00e9: Ler o hist\u00f3rico completo da negocia\u00e7\u00e3o com o cliente e gerar um \"Resumo do Perfil\" em at\u00e9 35 palavras. Mencione qual foi a dor principal dele e os pontos-chave da venda. Seja direto, conciso e objetivo. N\u00e3o use aspas."
+                    "systemMessage": "VOC\u00ca \u00c9 UM ANALISTA DE DADOS INTERNO. SUA \u00daNICA FUN\u00c7\u00c3O \u00c9 LER HIST\u00d3RICOS BRUTOS DE ATENDIMENTO E GERAR RESUMOS EM TERCEIRA PESSOA SOBRE OS CLIENTES PARA O CRM DA EMPRESA. NUNCA INTERAJA. APENAS EXTRAIA DADOS."
                 }
             },
             "id": "17cb214e-f705-4939-a429-12ca5100a547",
@@ -578,8 +578,8 @@
             "type": "@n8n/n8n-nodes-langchain.chainLlm",
             "typeVersion": 1.4,
             "position": [
-                1360,
-                480
+                1568,
+                220
             ]
         },
         {
@@ -591,8 +591,8 @@
                     "cachedResultName": "gpt-4o-mini"
                 },
                 "options": {
-                    "temperature": 0.2,
-                    "maxTokens": 100
+                    "temperature": 0.1,
+                    "maxTokens": 150
                 }
             },
             "id": "4a37cc9b-b039-4286-afc7-87f823642fb5",
@@ -600,8 +600,8 @@
             "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
             "typeVersion": 1,
             "position": [
-                1360,
-                680
+                1568,
+                420
             ],
             "credentials": {
                 "openAiApi": {
@@ -619,7 +619,7 @@
                         {
                             "keyName": "id",
                             "condition": "eq",
-                            "keyValue": "={{ $('Get a row').item.json.id }}"
+                            "keyValue": "={{ $('Create a row').item.json.id }}"
                         }
                     ]
                 },
@@ -637,8 +637,8 @@
             "type": "n8n-nodes-base.supabase",
             "typeVersion": 1,
             "position": [
-                1620,
-                480
+                1800,
+                220
             ],
             "credentials": {
                 "supabaseApi": {
@@ -758,6 +758,11 @@
                         "node": "Envia link pagamento",
                         "type": "main",
                         "index": 0
+                    },
+                    {
+                        "node": "Busca Historico Completo",
+                        "type": "main",
+                        "index": 0
                     }
                 ]
             ]
@@ -811,11 +816,6 @@
                 [
                     {
                         "node": "Prepara Dados Contrato",
-                        "type": "main",
-                        "index": 0
-                    },
-                    {
-                        "node": "Busca Historico Completo",
                         "type": "main",
                         "index": 0
                     }

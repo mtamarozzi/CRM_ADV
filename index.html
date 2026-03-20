@@ -7,16 +7,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/src/style.css">
+    <!-- Scripts -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <!-- Tela de Login -->
     <div id="login-screen" class="login-overlay">
         <div class="login-card">
             <div class="login-header">
-                <div class="logo" style="flex-direction: column; text-align: center; gap: 5px;">
-                    <img src="/logo.png" alt="CRM FVC Logo" width="150" height="150" style="border-radius: 50%; object-fit: cover; margin-bottom: 10px;">
-                    <div style="font-weight: 700; font-size: 1.5rem; color: var(--primary-blue);">CRM FVC</div>
+                <div class="logo-container">
+                    <img src="/logo.png" alt="CRM FVC Logo" class="login-logo">
+                    <div class="logo-text">CRM FVC</div>
                 </div>
                 <h2>Bem-vindo de volta</h2>
                 <p>Entre com suas credenciais para acessar o painel</p>
@@ -40,9 +44,9 @@
     <div id="app" style="display: none;">
         <aside class="sidebar">
             <div class="sidebar-header">
-                <div class="logo" style="flex-direction: column; text-align: center; gap: 8px;">
-                    <img src="/logo.png" alt="CRM FVC Logo" width="120" height="120" style="border-radius: 50%; object-fit: cover;">
-                    <span>CRM FVC</span>
+                <div class="logo-container">
+                    <img src="/logo.png" alt="CRM FVC Logo" class="sidebar-logo">
+                    <span class="logo-text">CRM FVC</span>
                 </div>
             </div>
             <nav class="sidebar-nav">
@@ -81,7 +85,10 @@
 
         <main class="main-content">
             <header class="top-header">
-                <h1 id="page-title">Painel Geral</h1>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <button id="mobile-menu-btn" class="icon-btn mobile-only" style="display: none;"><i data-lucide="menu"></i></button>
+                    <h1 id="page-title">Painel Geral</h1>
+                </div>
                 <div class="header-actions">
                     <div class="search-bar">
                         <i class="lucide-search"></i>

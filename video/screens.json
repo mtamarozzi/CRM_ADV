@@ -1,0 +1,26 @@
+{
+  "projectName": "CRM FVC Premium",
+  "screens": [
+    {
+      "id": "intro",
+      "title": "CRM FVC",
+      "description": "Transforme sua gestão de vendas com inteligência.",
+      "imagePath": "assets/screens/intro.png",
+      "duration": 4
+    },
+    {
+      "id": "dashboard",
+      "title": "Painel de Controle",
+      "description": "Visualize métricas em tempo real com profundidade e clareza.",
+      "imagePath": "assets/screens/dashboard.png",
+      "duration": 5
+    },
+    {
+      "id": "leads",
+      "title": "Gestão de Leads",
+      "description": "Organize seu funil de vendas com uma interface fluida.",
+      "imagePath": "assets/screens/leads.png",
+      "duration": 5
+    }
+  ]
+}

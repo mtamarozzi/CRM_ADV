@@ -44,6 +44,35 @@ async function init() {
     setupRefreshListener();
     setupThemeToggle();
     setupRealtime();
+    setupMobileMenu();
+    // Initialize Lucide icons on start
+    refreshIcons();
+}
+
+function setupMobileMenu() {
+    const menuBtn = document.getElementById('mobile-menu-btn');
+    const sidebar = document.querySelector('.sidebar');
+    if (menuBtn && sidebar) {
+        menuBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('open');
+        });
+        
+        // Close sidebar when clicking a nav item on mobile
+        navItems.forEach(item => {
+            item.addEventListener('click', () => {
+                if (window.innerWidth <= 1024) {
+                    sidebar.classList.remove('open');
+                }
+            });
+        });
+    }
+}
+
+// Helper to refresh icons globally
+function refreshIcons() {
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
 }
 
 // AUTH LOGIC
@@ -111,7 +140,16 @@ function setupNavigation() {
                 tarefas: 'Minhas Tarefas'
             };
             pageTitle.textContent = titles[page];
-            if (pages[page]) pages[page]();
+            
+            // Add transition effect
+            contentArea.style.opacity = '0';
+            contentArea.style.transform = 'translateY(10px)';
+            
+            setTimeout(() => {
+                if (pages[page]) pages[page]();
+                contentArea.style.opacity = '1';
+                contentArea.style.transform = 'translateY(0)';
+            }, 150);
         });
     });
 }
@@ -121,28 +159,40 @@ function renderDashboard() {
     contentArea.innerHTML = `
         <div class="dashboard-grid">
             <div class="stat-card">
-                <div class="stat-header"><span>Contatos Ativos</span><i class="lucide-user-plus"></i></div>
+                <div class="stat-header"><span>Contatos Ativos</span><i data-lucide="user-plus"></i></div>
                 <div class="stat-value" id="dash-contacts-count">...</div>
                 <div class="stat-footer trend-up"><span>Base total Supabase</span></div>
             </div>
             <div class="stat-card">
-                <div class="stat-header"><span>Conversas do Dia</span><i class="lucide-send"></i></div>
+                <div class="stat-header"><span>Mensagens (24h)</span><i data-lucide="send"></i></div>
                 <div class="stat-value" id="dash-daily-count">...</div>
                 <div class="stat-footer trend-up" id="dash-daily-footer"><span>Hoje</span></div>
             </div>
             <div class="stat-card">
-                <div class="stat-header"><span>Conversas do Mês</span><i class="lucide-calendar"></i></div>
+                <div class="stat-header"><span>Mensagens (30d)</span><i data-lucide="calendar"></i></div>
                 <div class="stat-value" id="dash-monthly-count">...</div>
                 <div class="stat-footer trend-up" id="dash-monthly-footer"><span>Mês atual</span></div>
             </div>
             <div class="stat-card">
-                <div class="stat-header"><span>Total de Mensagens</span><i class="lucide-message-circle"></i></div>
+                <div class="stat-header"><span>Volume Total</span><i data-lucide="message-circle"></i></div>
                 <div class="stat-value" id="dash-total-messages">...</div>
                 <div class="stat-footer trend-up"><span>Histórico acumulado</span></div>
             </div>
         </div>
+        <div class="dashboard-charts-row" style="margin-top: 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
+            <div class="stat-card chart-container">
+                <div class="stat-header"><span>Atividade de Mensagens</span><i data-lucide="trending-up"></i></div>
+                <canvas id="messages-chart" height="200"></canvas>
+            </div>
+            <div class="stat-card">
+                <div class="stat-header"><span>Distribuição de Leads</span><i data-lucide="pie-chart"></i></div>
+                <canvas id="leads-pie-chart" height="200"></canvas>
+            </div>
+        </div>
     `;
     updateDashCounts();
+    renderDashboardCharts();
+    refreshIcons();
 }
 
 async function updateDashCounts() {
@@ -209,6 +259,76 @@ async function updateDashCounts() {
     }
 }
 
+async function renderDashboardCharts() {
+    const ctx = document.getElementById('messages-chart');
+    const pieCtx = document.getElementById('leads-pie-chart');
+    if (!ctx || !pieCtx) return;
+
+    try {
+        // Destroy existing charts if any to avoid overlapping
+        if (window.msgChart) window.msgChart.destroy();
+        if (window.leadChart) window.leadChart.destroy();
+
+        const labels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+        const messageData = [12, 19, 15, 8, 22, 30, 25];
+
+        window.msgChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Mensagens',
+                    data: messageData,
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { bottom: 20, left: 10, right: 10, top: 10 } },
+                plugins: { legend: { display: false } },
+                scales: { 
+                    y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+
+        // Calculate real counts for pie chart fetching directly from supabase or using existing counts
+        const { count: totalLeads } = await supabase.from(TABLE_NAME).select('*', { count: 'exact', head: true });
+        const { count: totalNegoc } = await supabase.from(COBRANCA_TABLE).select('*', { count: 'exact', head: true });
+        
+        const leadsCount = totalLeads || 0;
+        const negocCount = totalNegoc || 0;
+
+        window.leadChart = new Chart(pieCtx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Leads Ativos', 'Em Negociação'],
+                datasets: [{
+                    data: [Math.max(1, leadsCount - negocCount), Math.max(0, negocCount)],
+                    backgroundColor: ['#2563eb', '#f59e0b'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: 30 },
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 15, color: '#64748b' } } },
+                cutout: '70%'
+            }
+        });
+    } catch (e) {
+        console.error("Chart rendering error:", e);
+    }
+}
+
 // LEADS
 async function renderLeads() {
     contentArea.innerHTML = `
@@ -236,6 +356,7 @@ async function renderLeads() {
         </div>
     `;
     fetchLeads();
+    refreshIcons();
 }
 
 async function fetchLeads() {
@@ -373,6 +494,7 @@ async function renderConversas() {
         </div>
     `;
     fetchConversas();
+    refreshIcons();
 }
 
 async function fetchConversas() {
@@ -401,12 +523,25 @@ async function fetchConversas() {
             });
 
             list.innerHTML = uniqueSessions.map(lead => {
-                const sidDigits = String(lead.session_id).replace(/\\D/g, '').slice(-8);
+                const sidDigits = String(lead.session_id).replace(/\D/g, '').slice(-8);
                 const inCobranca = sidDigits ? cobrancaSet.has(sidDigits) : false;
-                const tagHtml = inCobranca ? '<span class="badge badge-conversao" style="font-size:0.6rem; margin-left:8px; padding:2px 6px;">Negociação</span>' : '';
+                const leadTag = getLeadLabel(lead.session_id);
+                const config = getLabelConfig();
+                
+                const nagociacaoTag = inCobranca ? '<span class="badge badge-conversao" style="font-size:0.6rem; margin-right:4px; padding:2px 6px;">Negociação</span>' : '';
+                const customTagHtml = leadTag ? `
+                    <div class="tag-badge ${config[leadTag.id]?.colorClass || 'tag-color-1'}" style="margin-top:4px;">
+                        <span class="tag-dot"></span> ${config[leadTag.id]?.name || 'Etiqueta'}
+                    </div>
+                ` : '';
+
                 return `
                 <div class="chat-item" id="chat-item-${lead.session_id}" data-session-id="${lead.session_id}" onclick="window.viewChat('${lead.session_id}')">
-                    <div style="font-weight:600; display:flex; align-items:center; flex-wrap:wrap;">${lead.session_id} ${tagHtml}</div>
+                    <div style="font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                        ${lead.session_id} 
+                        ${nagociacaoTag}
+                    </div>
+                    ${customTagHtml}
                     <div style="color:#64748b; font-size:0.8rem; margin-top:4px;">Toque para ver histórico</div>
                 </div>
             `}).join('');
@@ -486,19 +621,93 @@ function renderFullChatHistory(rows, sessionId) {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
         const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
-        const dateHtml = msg._rowDate ? `<div class="message-time">${msg._rowDate}</div>` : '';
+        const dateHtml = msg._rowDate ? `<div style="font-size:0.7rem; opacity:0.7; margin-top:8px; text-align:${isIA ? 'left':'right'}">${msg._rowDate}</div>` : '';
 
         return `
-            <div class="message ${isIA ? 'message-ia' : 'message-lead'}">
-                <div class="message-label">${isIA ? '🤖 IA Assistente' : '👤 WhatsApp ('+ sessionId +')'}</div>
-                <div class="message-text">${text}</div>
+            <div class="message ${isIA ? 'message-ia' : 'message-lead'}" style="margin-bottom: 12px;">
+                <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
+                    ${isIA ? '<i data-lucide="bot" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> IA Assistente' : '<i data-lucide="user" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> Cliente'}
+                </div>
+                <div class="message-text" style="word-break: break-word;">${text}</div>
                 ${dateHtml}
             </div>
         `;
     }).join('');
+
+    // Add Label Selector at the top of chat
+    const activeLabelData = getLeadLabel(sessionId);
+    const config = getLabelConfig();
+    const labelHeader = `
+        <div style="padding: 16px 32px; border-bottom: 1px solid var(--border-color); background: var(--glass-bg); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+            <div style="font-weight:700;">${sessionId}</div>
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div class="label-selector" style="margin-top:0;">
+                    ${Object.keys(config).map(id => `
+                        <div class="label-option ${activeLabelData?.id === id ? 'active' : ''} ${config[id].colorClass}" 
+                             onclick="window.setLeadLabel('${sessionId}', '${id}')">
+                             ${config[id].name}
+                        </div>
+                    `).join('')}
+                    <div class="label-option" style="background:#f1f5f9; color:#475569" onclick="window.setLeadLabel('${sessionId}', null)">Limpar</div>
+                </div>
+                <button class="icon-btn" title="Configurar Etiquetas" onclick="window.manageLabels()"><i data-lucide="settings"></i></button>
+            </div>
+        </div>
+    `;
+
+    container.innerHTML = labelHeader + '<div class="chat-messages-inner" id="chat-messages-inner">' + container.innerHTML + '</div>';
     
-    container.scrollTop = container.scrollHeight;
+    refreshIcons();
+    const innerContainer = document.getElementById('chat-messages-inner');
+    if (innerContainer) innerContainer.scrollTop = innerContainer.scrollHeight;
 }
+
+// LABEL CONFIG & HELPERS
+const DEFAULT_LABEL_CONFIG = {
+    'l1': { name: 'Atendimento', colorClass: 'tag-color-1' },
+    'l2': { name: 'Lembrar', colorClass: 'tag-color-2' },
+    'l3': { name: 'Prioridade', colorClass: 'tag-color-4' }
+};
+
+function getLabelConfig() {
+    return JSON.parse(localStorage.getItem('crm_label_config') || JSON.stringify(DEFAULT_LABEL_CONFIG));
+}
+
+function getLeadLabel(sessionId) {
+    const labels = JSON.parse(localStorage.getItem('crm_lead_labels') || '{}');
+    return labels[sessionId];
+}
+
+window.setLeadLabel = (sessionId, labelId) => {
+    const labels = JSON.parse(localStorage.getItem('crm_lead_labels') || '{}');
+    if (labelId === null) {
+        delete labels[sessionId];
+    } else {
+        labels[sessionId] = { id: labelId };
+    }
+    localStorage.setItem('crm_lead_labels', JSON.stringify(labels));
+    fetchConversas();
+    window.viewChat(sessionId);
+};
+
+window.manageLabels = () => {
+    const config = getLabelConfig();
+    let msg = "Gerenciar Etiquetas:\nDigite o novo nome para cada uma ou deixe em branco para manter.\n\n";
+    
+    const newConfig = { ...config };
+    for (const id in config) {
+        const newName = prompt(`Nome para a etiqueta ${config[id].name}:`, config[id].name);
+        if (newName !== null && newName.trim() !== "") {
+            newConfig[id].name = newName.trim();
+        }
+    }
+    
+    localStorage.setItem('crm_label_config', JSON.stringify(newConfig));
+    if (window.currentChatSession) {
+        fetchConversas();
+        window.viewChat(window.currentChatSession);
+    }
+};
 
 // REALTIME SETUP
 function setupRealtime() {
@@ -553,18 +762,21 @@ function appendChatMessage(row) {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
         const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
-        const dateHtml = rowDate ? `<div class="message-time">${rowDate}</div>` : '';
+        const timestamp = rowDate || new Date().toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
 
         return `
-            <div class="message ${isIA ? 'message-ia' : 'message-lead'}">
-                <div class="message-label">${isIA ? '🤖 IA Assistente' : '👤 WhatsApp ('+ window.currentChatSession +')'}</div>
+            <div class="message ${isIA ? 'message-ia' : 'message-lead'}" style="margin-bottom: 12px; animation: fadeIn 0.3s ease;">
+                <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
+                    ${isIA ? '<i data-lucide="bot" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> IA Assistente' : '<i data-lucide="user" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> Cliente'}
+                </div>
                 <div class="message-text">${text}</div>
-                ${dateHtml}
+                <div style="font-size:0.7rem; opacity:0.7; margin-top:8px; text-align:${isIA ? 'left':'right'}">${timestamp}</div>
             </div>
         `;
     }).join('');
 
     container.insertAdjacentHTML('beforeend', htmlToAppend);
+    refreshIcons();
     container.scrollTop = container.scrollHeight;
 }
 
@@ -585,6 +797,7 @@ async function renderConversao() {
         </div>
     `;
     fetchConversao();
+    refreshIcons();
 }
 
 async function fetchConversao() {
@@ -652,11 +865,35 @@ function renderKanbanCard(lead) {
                 ${resumoIA.replace(/\n/g, '<br/>')}
             </div>` : ''}
             <div class="k-card-actions">
-                <button class="icon-btn" title="Abrir Conversa" onclick="window.viewLeadConversation('${lead.session_id}')"><i class="lucide-message-square" style="font-size:1rem"></i></button>
+                <button class="icon-btn" title="Abrir Conversa" onclick="window.viewLeadConversation('${lead.session_id}')"><i data-lucide="message-square"></i></button>
+                ${!lead.Pago ? `<button class="icon-btn" style="color:#10b981" title="Confirmar Pagamento" onclick="window.marcarComoPago('${lead.id}')"><i data-lucide="check-circle"></i></button>` : ''}
+                <button class="icon-btn" style="color:#ef4444" title="Remover" onclick="window.removerCobranca('${lead.id}')"><i data-lucide="trash-2"></i></button>
             </div>
         </div>
     `;
 }
+
+window.marcarComoPago = async (id) => {
+    if (!confirm('Deseja confirmar o pagamento desta negociação?')) return;
+    try {
+        const { error } = await supabase.from(COBRANCA_TABLE).update({ Pago: true }).eq('id', id);
+        if (error) throw error;
+        fetchConversao();
+    } catch (err) {
+        alert('Erro ao atualizar: ' + err.message);
+    }
+};
+
+window.removerCobranca = async (id) => {
+    if (!confirm('Tem certeza que deseja remover esta negociação?')) return;
+    try {
+        const { error } = await supabase.from(COBRANCA_TABLE).delete().eq('id', id);
+        if (error) throw error;
+        fetchConversao();
+    } catch (err) {
+        alert('Erro ao remover: ' + err.message);
+    }
+};
 
 // THEME (DARK MODE)
 function setupThemeToggle() {
@@ -715,6 +952,7 @@ async function renderTarefas() {
         </div>
     `;
     fetchTarefas();
+    refreshIcons();
 }
 
 async function fetchTarefas() {
