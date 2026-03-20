@@ -225,11 +225,12 @@ async function renderLeads() {
                     <tr>
                         <th>WhatsApp (session_id)</th>
                         <th>Status</th>
+                        <th>Data/Hora</th>
                         <th>Ações</th>
                     </tr>
                 </thead>
                 <tbody id="leads-body">
-                    <tr><td colspan="3" style="text-align:center">Carregando dados...</td></tr>
+                    <tr><td colspan="4" style="text-align:center">Carregando dados...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -240,12 +241,12 @@ async function renderLeads() {
 async function fetchLeads() {
     try {
         const [mflowRes, cobrancaRes] = await Promise.all([
-            supabase.from(TABLE_NAME).select('session_id').order('id', { ascending: false }),
+            supabase.from(TABLE_NAME).select('session_id, created_at').order('id', { ascending: false }),
             supabase.from(COBRANCA_TABLE).select('*')
         ]);
         if (mflowRes.error) throw mflowRes.error;
         const data = mflowRes.data;
-        
+
         const cobrancaSet = new Set((cobrancaRes.data || []).flatMap(r => {
             const numbers = [r.session_id, r.whatsapp, r.telefone].filter(Boolean);
             return numbers.map(n => String(n).replace(/\D/g, '').slice(-8));
@@ -255,11 +256,15 @@ async function fetchLeads() {
         if (!body) return;
 
         if (data && data.length > 0) {
+            const latestDate = {};
+            data.forEach(l => {
+                if (!latestDate[l.session_id] && l.created_at) latestDate[l.session_id] = l.created_at;
+            });
             const uniqueLeads = [...new Set(data.map(l => l.session_id))];
             body.innerHTML = uniqueLeads.map(sid => {
                 const sidDigits = String(sid).replace(/\D/g, '').slice(-8);
                 const inCobranca = sidDigits ? cobrancaSet.has(sidDigits) : false;
-                
+
                 let iaResumoIcon = '';
                 if (inCobranca) {
                     const cLead = cobrancaRes.data.find(r => {
@@ -270,9 +275,12 @@ async function fetchLeads() {
                         iaResumoIcon = `<div title="${cLead.resumo_ia.replace(/"/g, '&quot;')}" style="cursor:help; display:inline-flex; align-items:center; color:#8b5cf6; font-size:0.85rem; margin-top:4px;"><i class="lucide-bot" style="margin-right:4px;"></i> IA Perfil</div>`;
                     }
                 }
-                
+
                 const badgeClass = inCobranca ? 'badge-conversao' : 'badge-lead';
                 const badgeText = inCobranca ? 'Negociação' : 'Ativo';
+                const dateStr = latestDate[sid]
+                    ? new Date(latestDate[sid]).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+                    : '—';
                 return `
                 <tr>
                     <td>
@@ -280,15 +288,16 @@ async function fetchLeads() {
                         ${iaResumoIcon}
                     </td>
                     <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+                    <td style="font-size:0.82rem; color:var(--text-muted, #64748b); white-space:nowrap;">${dateStr}</td>
                     <td><button class="icon-btn" onclick="window.viewLeadConversation('${sid}')">Abrir Conversa</button></td>
                 </tr>
             `}).join('');
         } else {
-            body.innerHTML = '<tr><td colspan="3" style="text-align:center">Nenhum dado encontrado.</td></tr>';
+            body.innerHTML = '<tr><td colspan="4" style="text-align:center">Nenhum dado encontrado.</td></tr>';
         }
     } catch (err) {
         const body = document.getElementById('leads-body');
-        if (body) body.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ef4444">Erro: ${err.message}</td></tr>`;
+        if (body) body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444">Erro: ${err.message}</td></tr>`;
     }
 }
 
@@ -449,19 +458,22 @@ function renderFullChatHistory(rows, sessionId) {
     
     rows.forEach(row => {
         let content = row.message;
+        const rowDate = row.created_at
+            ? new Date(row.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+            : null;
         try {
             if (typeof content === 'string') {
                 content = JSON.parse(content);
             }
             if (Array.isArray(content)) {
-                allMessages = allMessages.concat(content);
+                allMessages = allMessages.concat(content.map(m => ({ ...m, _rowDate: rowDate })));
             } else if (content && typeof content === 'object') {
-                allMessages.push(content);
+                allMessages.push({ ...content, _rowDate: rowDate });
             } else if (content) {
-                allMessages.push({ text: content, role: 'unknown' });
+                allMessages.push({ text: content, role: 'unknown', _rowDate: rowDate });
             }
         } catch (e) {
-            if (content) allMessages.push({ text: content, role: 'unknown' });
+            if (content) allMessages.push({ text: content, role: 'unknown', _rowDate: rowDate });
         }
     });
 
@@ -474,11 +486,13 @@ function renderFullChatHistory(rows, sessionId) {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
         const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
+        const dateHtml = msg._rowDate ? `<div class="message-time">${msg._rowDate}</div>` : '';
 
         return `
             <div class="message ${isIA ? 'message-ia' : 'message-lead'}">
                 <div class="message-label">${isIA ? '🤖 IA Assistente' : '👤 WhatsApp ('+ sessionId +')'}</div>
                 <div class="message-text">${text}</div>
+                ${dateHtml}
             </div>
         `;
     }).join('');
@@ -532,15 +546,20 @@ function appendChatMessage(row) {
         if (content) msgsToAppend.push({ text: content, role: 'unknown' });
     }
 
+    const rowDate = row.created_at
+        ? new Date(row.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+        : null;
     const htmlToAppend = msgsToAppend.map(msg => {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
         const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
+        const dateHtml = rowDate ? `<div class="message-time">${rowDate}</div>` : '';
 
         return `
             <div class="message ${isIA ? 'message-ia' : 'message-lead'}">
                 <div class="message-label">${isIA ? '🤖 IA Assistente' : '👤 WhatsApp ('+ window.currentChatSession +')'}</div>
                 <div class="message-text">${text}</div>
+                ${dateHtml}
             </div>
         `;
     }).join('');
