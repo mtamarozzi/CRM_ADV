@@ -27,12 +27,14 @@ const pages = {
     leads: renderLeads,
     conversas: renderConversas,
     conversao: renderConversao,
-    tarefas: renderTarefas
+    tarefas: renderTarefas,
+    calendario: renderCalendario
 };
 
 const TABLE_NAME = 'n8n_chat_histories'; 
 const COBRANCA_TABLE = 'cobranca'; 
 const TAREFAS_TABLE = 'tarefas';
+const REMINDERS_TABLE = 'crm_reminders';
 
 window.currentChatSession = null;
 window.chatSubscription = null;
@@ -137,7 +139,8 @@ function setupNavigation() {
                 leads: 'Gestão de Leads',
                 conversas: 'Conversas Ativas',
                 conversao: 'Gestão de Conversão',
-                tarefas: 'Minhas Tarefas'
+                tarefas: 'Minhas Tarefas',
+                calendario: 'Calendário de Lembretes'
             };
             pageTitle.textContent = titles[page];
             
@@ -156,12 +159,17 @@ function setupNavigation() {
 
 // DASHBOARD
 function renderDashboard() {
+    const _today = new Date();
+    const _start = new Date(2026, 2, 15);
+    const _pad = n => n.toString().padStart(2, '0');
+    const _fmt = d => `${_pad(d.getDate())}/${_pad(d.getMonth() + 1)}`;
+    const _chartRangeLabel = `${_fmt(_start)} – ${_fmt(_today)}`;
     contentArea.innerHTML = `
         <div class="dashboard-grid">
             <div class="stat-card">
-                <div class="stat-header"><span>Contatos Ativos</span><i data-lucide="user-plus"></i></div>
+                <div class="stat-header"><span>Leads em Negociação</span><i data-lucide="user-check"></i></div>
                 <div class="stat-value" id="dash-contacts-count">...</div>
-                <div class="stat-footer trend-up"><span>Base total Supabase</span></div>
+                <div class="stat-footer trend-up"><span>Total na aba Conversão</span></div>
             </div>
             <div class="stat-card">
                 <div class="stat-header"><span>Mensagens (24h)</span><i data-lucide="send"></i></div>
@@ -180,9 +188,9 @@ function renderDashboard() {
             </div>
         </div>
         <div class="dashboard-charts-row" style="margin-top: 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
-            <div class="stat-card chart-container">
-                <div class="stat-header"><span>Atividade de Mensagens</span><i data-lucide="trending-up"></i></div>
-                <canvas id="messages-chart" height="200"></canvas>
+            <div class="stat-card" style="flex-direction: column;">
+                <div class="stat-header" style="overflow: hidden;"><span style="font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1;">Atividade: ${_chartRangeLabel}</span><i data-lucide="trending-up" style="flex-shrink: 0; margin-left: 6px;"></i></div>
+                <div style="position: relative; width: 100%; flex: 1;"><canvas id="messages-chart" height="200"></canvas></div>
             </div>
             <div class="stat-card">
                 <div class="stat-header"><span>Distribuição de Leads</span><i data-lucide="pie-chart"></i></div>
@@ -203,12 +211,11 @@ async function updateDashCounts() {
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
-        // 1. All unique contacts
-        const { data: contactsData, error: contactsError } = await supabase.from(TABLE_NAME).select('session_id');
+        // 1. Leads em Negociação (Total unique in COBRANCA_TABLE)
+        const { count, error: contactsError } = await supabase.from(COBRANCA_TABLE).select('*', { count: 'exact', head: true });
         if (!contactsError) {
-            const uniqueContacts = [...new Set((contactsData || []).map(d => d.session_id))].length;
             if (document.getElementById('dash-contacts-count')) {
-                document.getElementById('dash-contacts-count').textContent = uniqueContacts;
+                document.getElementById('dash-contacts-count').textContent = count || 0;
             }
         }
 
@@ -271,49 +278,98 @@ async function renderDashboardCharts() {
         if (window.msgChart) window.msgChart.destroy();
         if (window.leadChart) window.leadChart.destroy();
 
-        const labels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-        const messageData = [12, 19, 15, 8, 22, 30, 25];
+        // Prepare labels and date range for EXACT range: 15/03/2026 to 24/03/2026
+        const daysOfWeek = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+        const chartDays = [];
+        const startDay = new Date(2026, 2, 15); // March 15
+        const endDay = new Date(); // Today
+        
+        let tempDate = new Date(startDay);
+        while (tempDate <= endDay) {
+            const dateStr = tempDate.toISOString().split('T')[0];
+            chartDays.push({
+                date: dateStr,
+                label: `${tempDate.getDate()}/${(tempDate.getMonth() + 1).toString().padStart(2, '0')}`,
+                count: 0
+            });
+            tempDate.setDate(tempDate.getDate() + 1);
+        }
+
+        // Fetch per-day counts via RPC (avoids row-limit, groups by local BRT timezone)
+        const { data: dayCounts, error: msgError } = await supabase
+            .rpc('get_messages_per_day', {
+                start_date: chartDays[0].date,
+                end_date: chartDays[chartDays.length - 1].date
+            });
+
+        if (!msgError && dayCounts) {
+            dayCounts.forEach(({ dia, total }) => {
+                const dayObj = chartDays.find(d => d.date === dia);
+                if (dayObj) dayObj.count = Number(total);
+            });
+        }
+
+        const labels = chartDays.map(d => d.label);
+        const messageData = chartDays.map(d => d.count);
 
         window.msgChart = new Chart(ctx, {
-            type: 'line',
+            type: 'bar',
             data: {
                 labels: labels,
                 datasets: [{
                     label: 'Mensagens',
                     data: messageData,
-                    borderColor: '#2563eb',
-                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 4,
-                    pointHoverRadius: 6
+                    backgroundColor: '#2563eb',
+                    borderRadius: 4,
+                    barPercentage: 0.7,
+                    categoryPercentage: 0.8
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 layout: { padding: { bottom: 20, left: 10, right: 10, top: 10 } },
-                plugins: { legend: { display: false } },
+                plugins: { 
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 12,
+                        titleFont: { size: 14, weight: 'bold' },
+                        bodyFont: { size: 13 },
+                        displayColors: false
+                    }
+                },
                 scales: { 
-                    y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } },
-                    x: { grid: { display: false } }
+                    y: { 
+                        beginAtZero: true, 
+                        grid: { color: 'rgba(0,0,0,0.05)', drawBorder: false },
+                        ticks: { precision: 0 }
+                    },
+                    x: { 
+                        grid: { display: false, drawBorder: false },
+                        ticks: {
+                            autoSkip: false,
+                            maxRotation: 0,
+                            font: { size: 9, weight: '500' },
+                            color: '#64748b'
+                        }
+                    }
                 }
             }
         });
 
-        // Calculate real counts for pie chart fetching directly from supabase or using existing counts
-        const { count: totalLeads } = await supabase.from(TABLE_NAME).select('*', { count: 'exact', head: true });
-        const { count: totalNegoc } = await supabase.from(COBRANCA_TABLE).select('*', { count: 'exact', head: true });
-        
-        const leadsCount = totalLeads || 0;
-        const negocCount = totalNegoc || 0;
+        // Fetch leads summary via RPC (unique leads vs em negociação)
+        const { data: summary } = await supabase.rpc('get_leads_summary');
+        const leadsCount = summary?.[0]?.leads_unicos || 0;
+        const negocCount = summary?.[0]?.em_negociacao || 0;
+        const ativosCount = Math.max(0, leadsCount - negocCount);
 
         window.leadChart = new Chart(pieCtx, {
             type: 'doughnut',
             data: {
                 labels: ['Leads Ativos', 'Em Negociação'],
                 datasets: [{
-                    data: [Math.max(1, leadsCount - negocCount), Math.max(0, negocCount)],
+                    data: [ativosCount, negocCount],
                     backgroundColor: ['#2563eb', '#f59e0b'],
                     borderWidth: 0
                 }]
@@ -322,7 +378,14 @@ async function renderDashboardCharts() {
                 responsive: true,
                 maintainAspectRatio: false,
                 layout: { padding: 5 },
-                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 15, color: '#64748b' } } },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12, padding: 15, color: '#64748b' } },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.label}: ${ctx.parsed} (${((ctx.parsed / leadsCount) * 100).toFixed(1)}%)`
+                        }
+                    }
+                },
                 cutout: '70%'
             }
         });
@@ -418,6 +481,7 @@ async function fetchLeads() {
         } else {
             body.innerHTML = '<tr><td colspan="4" style="text-align:center">Nenhum dado encontrado.</td></tr>';
         }
+        refreshIcons();
     } catch (err) {
         const body = document.getElementById('leads-body');
         if (body) body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444">Erro: ${err.message}</td></tr>`;
@@ -492,9 +556,20 @@ async function renderConversas() {
                         Clique em um contato para ler a conversa completa
                     </div>
                 </div>
+                <div class="reply-bar" id="reply-bar" style="display:none;">
+                    <textarea id="reply-textarea" class="reply-textarea" placeholder="Digite sua mensagem... (Ctrl+Enter para enviar)" rows="1"></textarea>
+                    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                        <button id="reply-send-btn" class="btn-primary reply-send-btn"><i data-lucide="send"></i> Enviar</button>
+                        <span id="reply-error" style="font-size:0.72rem;color:#ef4444;min-height:14px;"></span>
+                    </div>
+                </div>
             </section>
         </div>
     `;
+    document.getElementById('reply-textarea')?.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); window._sendWhatsApp(); }
+    });
+    document.getElementById('reply-send-btn')?.addEventListener('click', () => window._sendWhatsApp());
     fetchConversas();
     refreshIcons();
 }
@@ -562,6 +637,14 @@ window.viewChat = (sessionId) => {
     const activeItem = document.getElementById(`chat-item-${sessionId}`);
     if (activeItem) activeItem.classList.add('active');
 
+    // Show reply bar and clear state
+    const replyBar = document.getElementById('reply-bar');
+    if (replyBar) replyBar.style.display = 'flex';
+    const replyTA = document.getElementById('reply-textarea');
+    if (replyTA) replyTA.value = '';
+    const replyErr = document.getElementById('reply-error');
+    if (replyErr) replyErr.textContent = '';
+
     const messageContainer = document.getElementById('chat-messages');
     messageContainer.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b">Carregando histórico completo...</div>';
 
@@ -626,9 +709,9 @@ function renderFullChatHistory(rows, sessionId) {
         const dateHtml = msg._rowDate ? `<div style="font-size:0.7rem; opacity:0.7; margin-top:8px; text-align:${isIA ? 'left':'right'}">${msg._rowDate}</div>` : '';
 
         return `
-            <div class="message ${isIA ? 'message-ia' : 'message-lead'}" style="margin-bottom: 12px;">
+            <div class="message ${isIA ? 'message-lead' : 'message-ia'}" style="margin-bottom: 12px;">
                 <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
-                    ${isIA ? '<i data-lucide="bot" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> IA Assistente' : '<i data-lucide="user" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> Cliente'}
+                    ${isIA ? '<i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente' : '<i data-lucide="user" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Cliente'}
                 </div>
                 <div class="message-text" style="word-break: break-word;">${text}</div>
                 ${dateHtml}
@@ -784,117 +867,206 @@ function appendChatMessage(row) {
 
 
 // CONVERSÃO (Kanban)
+const _KANBAN_STAGES = [
+    { id: 'Novo Lead',              color: '#64748b', badge: '#e2e8f0', badgeText: '#475569' },
+    { id: 'Em Contato',             color: '#2563eb', badge: '#dbeafe', badgeText: '#1d4ed8' },
+    { id: 'Proposta Enviada',       color: '#d97706', badge: '#fef3c7', badgeText: '#92400e' },
+    { id: 'Aguardando Pagamento',   color: '#ea580c', badge: '#ffedd5', badgeText: '#9a3412' },
+    { id: 'Pagamento Confirmado',   color: '#16a34a', badge: '#dcfce7', badgeText: '#166534' },
+    { id: 'Perdido',                color: '#dc2626', badge: '#fee2e2', badgeText: '#991b1b' }
+];
+
 async function renderConversao() {
     contentArea.innerHTML = `
-        <div class="data-table-container" style="background:transparent; box-shadow:none;">
-            <div class="table-header" style="background:white; border-radius: var(--radius-md) var(--radius-md) 0 0; margin-bottom:20px;">
-                <h2>Agrupamento de Negociações</h2>
-                <div class="table-actions">
-                    <button class="icon-btn" onclick="renderConversao()"><i class="lucide-refresh-cw"></i></button>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+            <button class="btn-primary" id="kanban-new-btn"><i data-lucide="plus"></i> Novo Lead</button>
+        </div>
+        <div class="kanban-board" id="kanban-board">
+            ${_KANBAN_STAGES.map(s => `
+                <div class="kanban-column" data-stage="${s.id}"
+                     ondragover="event.preventDefault();this.classList.add('kanban-drag-over')"
+                     ondragleave="this.classList.remove('kanban-drag-over')"
+                     ondrop="window._kanbanDrop(event,'${s.id}')">
+                    <div class="kanban-header" style="border-top:3px solid ${s.color};">
+                        <span>${s.id}</span>
+                        <span class="badge" style="background:${s.badge};color:${s.badgeText}" id="kbadge-${s.id.replace(/ /g,'_')}">0</span>
+                    </div>
+                    <div class="kanban-cards" id="kcol-${s.id.replace(/ /g,'_')}">
+                        <div style="text-align:center;color:#94a3b8;font-size:0.8rem;padding:16px;">Carregando...</div>
+                    </div>
+                </div>`).join('')}
+        </div>
+        <div id="kanban-modal-overlay" class="cal-modal-overlay" style="display:none;">
+            <div class="cal-modal" style="width:460px;max-width:95vw;">
+                <div class="cal-modal-header">
+                    <h3 id="km-title">Novo Lead</h3>
+                    <button class="icon-btn" id="km-close"><i data-lucide="x"></i></button>
                 </div>
-            </div>
-            <div class="kanban-board" id="kanban-board">
-                <div style="text-align:center; width:100%; color:#64748b;">Carregando Kanban...</div>
+                <div class="cal-modal-body">
+                    <input type="hidden" id="km-id">
+                    <div class="form-group"><label>Nome</label><input type="text" id="km-nome" class="cal-input" placeholder="Nome completo"></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div class="form-group"><label>Telefone</label><input type="text" id="km-tel" class="cal-input"></div>
+                        <div class="form-group"><label>CPF</label><input type="text" id="km-cpf" class="cal-input"></div>
+                    </div>
+                    <div class="form-group"><label>E-mail</label><input type="email" id="km-email" class="cal-input"></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                        <div class="form-group"><label>Plano</label><input type="text" id="km-plano" class="cal-input" placeholder="Ex: Premium"></div>
+                        <div class="form-group"><label>Valor (R$)</label><input type="number" id="km-valor" class="cal-input" placeholder="0.00" step="0.01"></div>
+                    </div>
+                    <div class="form-group"><label>Etapa</label>
+                        <select id="km-stage" class="cal-input">
+                            ${_KANBAN_STAGES.map(s => `<option value="${s.id}">${s.id}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Observações</label><textarea id="km-nota" class="cal-input" rows="2"></textarea></div>
+                </div>
+                <div class="cal-modal-footer">
+                    <button class="btn-danger" id="km-delete" style="display:none;">Excluir</button>
+                    <div style="display:flex;gap:8px;">
+                        <button class="btn-secondary" id="km-cancel">Cancelar</button>
+                        <button class="btn-primary" id="km-save">Salvar</button>
+                    </div>
+                </div>
             </div>
         </div>
     `;
-    fetchConversao();
     refreshIcons();
+
+    const overlay = document.getElementById('kanban-modal-overlay');
+    const closeModal = () => overlay.style.display = 'none';
+    document.getElementById('km-close').onclick = closeModal;
+    document.getElementById('km-cancel').onclick = closeModal;
+    overlay.onclick = e => { if (e.target === overlay) closeModal(); };
+
+    const openModal = (lead = null) => {
+        document.getElementById('km-id').value = lead?.id || '';
+        document.getElementById('km-nome').value = lead?.nome || '';
+        document.getElementById('km-tel').value = lead?.telefone || '';
+        document.getElementById('km-cpf').value = lead?.cpf || '';
+        document.getElementById('km-email').value = lead?.email || '';
+        document.getElementById('km-plano').value = lead?.plano || '';
+        document.getElementById('km-valor').value = lead?.valor || '';
+        document.getElementById('km-stage').value = lead?.pipeline_stage || 'Novo Lead';
+        document.getElementById('km-nota').value = lead?.pay || '';
+        document.getElementById('km-title').textContent = lead ? `Editar — ${lead.nome || 'Lead'}` : 'Novo Lead';
+        document.getElementById('km-delete').style.display = lead ? 'inline-flex' : 'none';
+        overlay.style.display = 'flex';
+        refreshIcons();
+    };
+
+    document.getElementById('kanban-new-btn').onclick = () => openModal();
+    window._kanbanOpenEdit = id => {
+        const lead = (window._kanbanData || []).find(d => d.id === id);
+        if (lead) openModal(lead);
+    };
+
+    document.getElementById('km-save').onclick = async () => {
+        const id = document.getElementById('km-id').value;
+        const nome = document.getElementById('km-nome').value.trim();
+        if (!nome) { alert('Informe o nome.'); return; }
+        const payload = {
+            nome,
+            telefone: document.getElementById('km-tel').value.trim() || null,
+            cpf: document.getElementById('km-cpf').value.trim() || null,
+            email: document.getElementById('km-email').value.trim() || null,
+            plano: document.getElementById('km-plano').value.trim() || null,
+            valor: parseFloat(document.getElementById('km-valor').value) || null,
+            pipeline_stage: document.getElementById('km-stage').value,
+            pay: document.getElementById('km-nota').value.trim() || null
+        };
+        const { error } = id
+            ? await supabase.from(COBRANCA_TABLE).update(payload).eq('id', id)
+            : await supabase.from(COBRANCA_TABLE).insert(payload);
+        if (error) { alert('Erro: ' + error.message); return; }
+        closeModal();
+        await fetchConversao();
+    };
+
+    document.getElementById('km-delete').onclick = async () => {
+        const id = document.getElementById('km-id').value;
+        if (!confirm('Excluir este lead?')) return;
+        await supabase.from(COBRANCA_TABLE).delete().eq('id', id);
+        closeModal();
+        await fetchConversao();
+    };
+
+    window._kanbanDrop = async (event, newStage) => {
+        event.preventDefault();
+        document.querySelectorAll('.kanban-column').forEach(c => c.classList.remove('kanban-drag-over'));
+        const id = event.dataTransfer.getData('text/plain');
+        if (!id) return;
+        const upd = { pipeline_stage: newStage };
+        if (newStage === 'Pagamento Confirmado') upd.pago = true;
+        await supabase.from(COBRANCA_TABLE).update(upd).eq('id', id);
+        await fetchConversao();
+    };
+
+    await fetchConversao();
 }
 
 async function fetchConversao() {
-    try {
-        const { data, error } = await supabase.from(COBRANCA_TABLE).select('*').order('created_at', { ascending: false });
-        if (error) throw error;
-        const board = document.getElementById('kanban-board');
-        if (!board) return;
+    const { data, error } = await supabase
+        .from(COBRANCA_TABLE).select('*').order('created_at', { ascending: false });
+    window._kanbanData = data || [];
 
-        console.log("Cobranca Data:", data);
+    _KANBAN_STAGES.forEach(s => {
+        const col = document.getElementById(`kcol-${s.id.replace(/ /g,'_')}`);
+        const badge = document.getElementById(`kbadge-${s.id.replace(/ /g,'_')}`);
+        if (!col) return;
 
-        if (data && data.length > 0) {
-            const columnGerado = data.filter(d => !d.Pago);
-            const columnPago = data.filter(d => d.Pago === true);
+        if (error) { col.innerHTML = `<div style="color:#ef4444;font-size:0.8rem;padding:8px;">${error.message}</div>`; return; }
 
-            board.innerHTML = `
-                <div class="kanban-column">
-                    <div class="kanban-header">
-                        <span>Aguardando Pagamento</span>
-                        <span class="badge" style="background:#e2e8f0; color:#475569">${columnGerado.length}</span>
-                    </div>
-                    <div class="kanban-cards">
-                        ${columnGerado.map(renderKanbanCard).join('') || '<div style="text-align:center; color:#94a3b8; font-size:0.85rem; padding:20px;">Sem cartões</div>'}
-                    </div>
-                </div>
-                <div class="kanban-column">
-                    <div class="kanban-header">
-                        <span>Pagamento Confirmado (Pago)</span>
-                        <span class="badge" style="background:#dcfce7; color:#166534">${columnPago.length}</span>
-                    </div>
-                    <div class="kanban-cards">
-                        ${columnPago.map(renderKanbanCard).join('') || '<div style="text-align:center; color:#94a3b8; font-size:0.85rem; padding:20px;">Sem cartões</div>'}
-                    </div>
-                </div>
-            `;
-        } else {
-            board.innerHTML = '<div style="padding:20px; text-align:center; width:100%; color:#64748b">Nenhuma negociação encontrada na tabela cobranca.</div>';
+        const leads = (data || []).filter(d => (d.pipeline_stage || 'Novo Lead') === s.id);
+        if (badge) badge.textContent = leads.length;
+
+        if (!leads.length) {
+            col.innerHTML = `<div style="text-align:center;color:#94a3b8;font-size:0.8rem;padding:20px;">Sem leads nesta etapa</div>`;
+            return;
         }
-    } catch (err) {
-        const board = document.getElementById('kanban-board');
-        if (board) board.innerHTML = `<div style="padding:20px; text-align:center; width:100%; color:#ef4444">Erro ao carregar tabela cobranca: ${err.message}</div>`;
-    }
-}
 
-function renderKanbanCard(lead) {
-    const nome = lead.nome || lead.session_id || 'Lead sem nome';
-    const email = lead.email || '';
-    const whatsapp = lead.whatsapp || lead.session_id || 'N/A';
-    const cpf = lead.cpf || '';
-    const dataCriacao = lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : '';
-    const resumoIA = lead.resumo_ia || '';
-    
-    return `
-        <div class="kanban-card">
-            <div class="k-card-title">${nome}</div>
-            <div class="k-card-info">
-                <div><i class="lucide-phone" style="font-size:0.8rem"></i> ${whatsapp}</div>
-                ${email ? `<div style="margin-top:4px"><i class="lucide-mail" style="font-size:0.8rem"></i> ${email}</div>` : ''}
-                ${cpf ? `<div style="margin-top:4px"><i class="lucide-file-text" style="font-size:0.8rem"></i> CPF: ${cpf}</div>` : ''}
-                ${dataCriacao ? `<div style="margin-top:4px"><i class="lucide-calendar" style="font-size:0.8rem"></i> Inserido: ${dataCriacao}</div>` : ''}
-            </div>
-            ${resumoIA ? `
-            <div class="ia-summary" style="margin-top:10px; padding:8px; background:var(--bg-light); border-left:3px solid #8b5cf6; font-size:0.8rem; color:var(--text-light); border-radius:4px;">
-                <strong style="color:#8b5cf6;"><i class="lucide-bot" style="font-size:0.8rem; margin-right:4px;"></i>Resumo da IA:</strong><br/>
-                ${resumoIA.replace(/\n/g, '<br/>')}
-            </div>` : ''}
-            <div class="k-card-actions">
-                <button class="icon-btn" title="Abrir Conversa" onclick="window.viewLeadConversation('${lead.session_id}')"><i data-lucide="message-square"></i></button>
-                ${!lead.Pago ? `<button class="icon-btn" style="color:#10b981" title="Confirmar Pagamento" onclick="window.marcarComoPago('${lead.id}')"><i data-lucide="check-circle"></i></button>` : ''}
-                <button class="icon-btn" style="color:#ef4444" title="Remover" onclick="window.removerCobranca('${lead.id}')"><i data-lucide="trash-2"></i></button>
-            </div>
-        </div>
-    `;
+        col.innerHTML = leads.map(lead => {
+            const nome = lead.nome || 'Lead sem nome';
+            const tel = lead.telefone || '';
+            const cpf = lead.cpf || '';
+            const dt = lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : '';
+            const resumo = lead.resumo_ia || '';
+            const valor = lead.valor ? lead.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
+            return `
+            <div class="kanban-card" draggable="true"
+                 ondragstart="event.dataTransfer.setData('text/plain','${lead.id}');this.classList.add('kanban-dragging')"
+                 ondragend="this.classList.remove('kanban-dragging')">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                    <span class="k-card-title">${nome}</span>
+                    <button class="icon-btn" style="padding:1px;flex-shrink:0;" onclick="window._kanbanOpenEdit('${lead.id}')"><i data-lucide="more-horizontal"></i></button>
+                </div>
+                <div class="k-card-info">
+                    ${tel ? `<div><i class="lucide-phone"></i> ${tel}</div>` : ''}
+                    ${cpf ? `<div><i class="lucide-file-text"></i> ${cpf}</div>` : ''}
+                    ${dt ? `<div><i class="lucide-calendar"></i> ${dt}</div>` : ''}
+                </div>
+                ${resumo ? `<div style="border-left:3px solid #8b5cf6;padding:5px 8px;background:rgba(139,92,246,0.08);border-radius:4px;font-size:0.72rem;font-style:italic;color:#8b5cf6;"><strong>Resumo IA:</strong> ${resumo.slice(0,120)}${resumo.length>120?'...':''}</div>` : ''}
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;">
+                    <span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:${s.color}22;color:${s.color};font-weight:600;">${s.id}</span>
+                    ${lead.plano ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#7c3aed22;color:#7c3aed;font-weight:600;">${lead.plano}</span>` : ''}
+                    ${valor ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#0891b222;color:#0891b2;font-weight:600;">${valor}</span>` : ''}
+                    ${lead.contrato_assinado ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:600;">✓ Contrato</span>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+        refreshIcons();
+    });
 }
 
 window.marcarComoPago = async (id) => {
-    if (!confirm('Deseja confirmar o pagamento desta negociação?')) return;
-    try {
-        const { error } = await supabase.from(COBRANCA_TABLE).update({ Pago: true }).eq('id', id);
-        if (error) throw error;
-        fetchConversao();
-    } catch (err) {
-        alert('Erro ao atualizar: ' + err.message);
-    }
+    await supabase.from(COBRANCA_TABLE).update({ pago: true, pipeline_stage: 'Pagamento Confirmado' }).eq('id', id);
+    fetchConversao();
 };
 
 window.removerCobranca = async (id) => {
-    if (!confirm('Tem certeza que deseja remover esta negociação?')) return;
-    try {
-        const { error } = await supabase.from(COBRANCA_TABLE).delete().eq('id', id);
-        if (error) throw error;
-        fetchConversao();
-    } catch (err) {
-        alert('Erro ao remover: ' + err.message);
-    }
+    if (!confirm('Remover negociação?')) return;
+    await supabase.from(COBRANCA_TABLE).delete().eq('id', id);
+    fetchConversao();
 };
 
 // THEME (DARK MODE)
@@ -932,9 +1104,9 @@ function updateThemeIcon(theme) {
 // TAREFAS
 async function renderTarefas() {
     contentArea.innerHTML = `
-        <div style="margin-bottom: 20px; display: flex; gap: 10px;">
-            <input type="text" id="nova-tarefa-desc" placeholder="O que precisa ser feito?" style="flex: 1; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
-            <input type="date" id="nova-tarefa-data" style="padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
+        <div style="margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <input type="text" id="nova-tarefa-desc" placeholder="O que precisa ser feito?" style="flex: 2; min-width: 200px; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
+            <input type="datetime-local" id="nova-tarefa-data" style="flex: 1; min-width: 180px; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-main); color: var(--text-main);">
             <button class="btn-primary" onclick="window.addTarefa()">Adicionar</button>
         </div>
         <div class="data-table-container">
@@ -942,8 +1114,7 @@ async function renderTarefas() {
                 <thead class="table-header">
                     <tr>
                         <th style="padding: 15px; text-align: left;">Status</th>
-                        <th style="padding: 15px; text-align: left;">Descrição</th>
-                        <th style="padding: 15px; text-align: left;">Vencimento</th>
+                        <th style="padding: 15px; text-align: left;">Descrição da Tarefa</th>
                         <th style="padding: 15px; text-align: left;">Ações</th>
                     </tr>
                 </thead>
@@ -974,17 +1145,29 @@ async function fetchTarefas() {
                     ? `<button class="icon-btn" onclick="window.toggleTarefa('${t.id}', 'pendente')" title="Reabrir">✅</button>` 
                     : `<button class="icon-btn" onclick="window.toggleTarefa('${t.id}', 'concluida')" title="Concluir">⬜</button>`;
 
+                const dateDisplay = t.created_at 
+                    ? new Date(t.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) 
+                    : '-';
+                const deadlineDisplay = t.data_limite 
+                    ? ` • <span style="color:var(--primary-blue)">Prazo: ${new Date(t.data_limite).toLocaleDateString('pt-BR')}</span>` 
+                    : '';
+
                 return `
                 <tr style="${styleCheck}">
                     <td style="width: 50px; text-align: center;">${btnHtml}</td>
-                    <td>${t.descricao || 'Sem descrição'}</td>
-                    <td>${t.data_limite ? new Date(t.data_limite).toLocaleDateString('pt-BR') : '-'}</td>
+                    <td style="padding: 12px 32px;">
+                        <div style="font-weight: 500; font-size: 0.95rem;">${t.descricao || 'Sem descrição'}</div>
+                        <div style="font-size:0.7rem; opacity:0.7; margin-top:8px; display:flex; align-items:center; gap:4px;">
+                            ${dateDisplay}${deadlineDisplay}
+                        </div>
+                    </td>
                     <td><button class="icon-btn" onclick="window.deleteTarefa('${t.id}')" style="color: #ef4444;">🗑️</button></td>
                 </tr>
             `}).join('');
         } else {
             body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Nenhuma tarefa encontrada.</td></tr>';
         }
+        refreshIcons();
     } catch (err) {
         const body = document.getElementById('tarefas-body');
         if (body) body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444; padding: 20px;">Erro (Crie a tabela 'tarefas' no Supabase): ${err.message}</td></tr>`;
@@ -1049,6 +1232,293 @@ function setupRefreshListener() {
             if (icon) icon.classList.remove('spin');
         }, 800);
     });
+}
+
+// WHATSAPP REPLY
+window._sendWhatsApp = async () => {
+    const sessionId = window.currentChatSession;
+    if (!sessionId) return;
+    const textarea = document.getElementById('reply-textarea');
+    const sendBtn = document.getElementById('reply-send-btn');
+    const errEl = document.getElementById('reply-error');
+    const messageText = textarea?.value.trim();
+    if (!messageText) return;
+
+    sendBtn.disabled = true;
+    sendBtn.innerHTML = '<i data-lucide="loader-2"></i>';
+    errEl.textContent = '';
+    refreshIcons();
+
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const response = await fetch(
+            `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-whatsapp`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({ to: sessionId, message: messageText })
+            }
+        );
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Erro desconhecido');
+
+        // Save to DB
+        await supabase.from(TABLE_NAME).insert({
+            session_id: sessionId,
+            message: { type: 'ai', content: messageText },
+            created_at: new Date().toISOString()
+        });
+
+        // Clear and optimistic append
+        textarea.value = '';
+        const inner = document.getElementById('chat-messages-inner');
+        if (inner) {
+            const div = document.createElement('div');
+            div.className = 'message message-lead';
+            div.style.marginBottom = '12px';
+            div.innerHTML = `
+                <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
+                    <i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente
+                </div>
+                <div class="message-text">${messageText}</div>
+                <div style="font-size:0.7rem;opacity:0.7;margin-top:8px;text-align:right;">${new Date().toLocaleString('pt-BR')}</div>
+            `;
+            inner.appendChild(div);
+            inner.scrollTop = inner.scrollHeight;
+            refreshIcons();
+        }
+
+        sendBtn.innerHTML = '<i data-lucide="check"></i> Enviado';
+        setTimeout(() => {
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i data-lucide="send"></i> Enviar';
+            refreshIcons();
+        }, 2000);
+        refreshIcons();
+    } catch (err) {
+        console.error('Erro ao enviar WhatsApp:', err);
+        errEl.textContent = 'Falha ao enviar. Tente novamente.';
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i data-lucide="send"></i> Enviar';
+        refreshIcons();
+    }
+};
+
+// CALENDÁRIO
+async function renderCalendario() {
+    const now = new Date();
+    window._calYear = window._calYear ?? now.getFullYear();
+    window._calMonth = window._calMonth ?? now.getMonth();
+
+    const COLORS = { lead_followup: '#2563eb', meeting: '#16a34a', task: '#d97706', other: '#64748b' };
+    const LABELS = { lead_followup: 'Follow-up', meeting: 'Reunião', task: 'Tarefa', other: 'Outro' };
+
+    const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const year = window._calYear;
+    const month = window._calMonth;
+
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    contentArea.innerHTML = `
+        <div class="cal-wrapper">
+            <div class="cal-nav">
+                <button class="icon-btn" id="cal-prev"><i data-lucide="chevron-left"></i></button>
+                <h2 class="cal-month-title">${monthNames[month]} ${year}</h2>
+                <button class="icon-btn" id="cal-next"><i data-lucide="chevron-right"></i></button>
+            </div>
+            <div class="cal-grid-header">
+                <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+            </div>
+            <div class="cal-grid" id="cal-grid">
+                <div class="cal-loading">Carregando lembretes...</div>
+            </div>
+        </div>
+        <div id="cal-modal-overlay" class="cal-modal-overlay" style="display:none;">
+            <div class="cal-modal">
+                <div class="cal-modal-header">
+                    <h3 id="cal-modal-title">Novo Lembrete</h3>
+                    <button class="icon-btn" id="cal-modal-close"><i data-lucide="x"></i></button>
+                </div>
+                <div class="cal-modal-body">
+                    <input type="hidden" id="cal-reminder-id">
+                    <div class="form-group">
+                        <label>Lead / Nome</label>
+                        <input type="text" id="cal-lead-name" placeholder="Nome do lead" class="cal-input">
+                    </div>
+                    <div class="form-group">
+                        <label>Tipo</label>
+                        <select id="cal-event-type" class="cal-input">
+                            <option value="lead_followup">Follow-up de Lead</option>
+                            <option value="meeting">Reunião</option>
+                            <option value="task">Tarefa</option>
+                            <option value="other">Outro</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Horário (opcional)</label>
+                        <input type="time" id="cal-time" class="cal-input">
+                    </div>
+                    <div class="form-group">
+                        <label>Nota</label>
+                        <textarea id="cal-note" class="cal-input" rows="3" placeholder="Observações..."></textarea>
+                    </div>
+                </div>
+                <div class="cal-modal-footer">
+                    <div id="cal-modal-actions-left">
+                        <button class="btn-danger" id="cal-delete-btn" style="display:none;">Excluir</button>
+                        <button class="btn-secondary" id="cal-done-btn" style="display:none;">Marcar como feito</button>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="btn-secondary" id="cal-cancel-btn">Cancelar</button>
+                        <button class="btn-primary" id="cal-save-btn">Salvar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    refreshIcons();
+
+    // Navigation
+    document.getElementById('cal-prev').onclick = () => {
+        if (window._calMonth === 0) { window._calMonth = 11; window._calYear--; }
+        else window._calMonth--;
+        renderCalendario();
+    };
+    document.getElementById('cal-next').onclick = () => {
+        if (window._calMonth === 11) { window._calMonth = 0; window._calYear++; }
+        else window._calMonth++;
+        renderCalendario();
+    };
+
+    // Modal helpers
+    const overlay = document.getElementById('cal-modal-overlay');
+    const closeModal = () => { overlay.style.display = 'none'; };
+    document.getElementById('cal-modal-close').onclick = closeModal;
+    document.getElementById('cal-cancel-btn').onclick = closeModal;
+    overlay.onclick = e => { if (e.target === overlay) closeModal(); };
+
+    // Fetch reminders for the month
+    const firstDate = `${year}-${String(month+1).padStart(2,'0')}-01`;
+    const lastDate  = `${year}-${String(month+1).padStart(2,'0')}-${String(daysInMonth).padStart(2,'0')}`;
+    const { data: reminders, error } = await supabase
+        .from(REMINDERS_TABLE)
+        .select('*')
+        .gte('reminder_date', firstDate)
+        .lte('reminder_date', lastDate)
+        .order('reminder_time', { ascending: true, nullsFirst: true });
+
+    const grid = document.getElementById('cal-grid');
+    if (error) { grid.innerHTML = `<p style="color:#ef4444;padding:16px;">Erro ao carregar: ${error.message}</p>`; return; }
+
+    // Group by day
+    const byDay = {};
+    (reminders || []).forEach(r => {
+        const d = parseInt(r.reminder_date.split('-')[2]);
+        if (!byDay[d]) byDay[d] = [];
+        byDay[d].push(r);
+    });
+
+    // Build grid
+    let cells = '';
+    for (let i = 0; i < firstDay; i++) cells += `<div class="cal-cell cal-cell-empty"></div>`;
+    for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const isToday = dateStr === todayStr;
+        const dayReminders = byDay[d] || [];
+        const pills = dayReminders.map(r => `
+            <div class="cal-pill ${r.is_done ? 'cal-pill-done' : ''}"
+                 style="background:${COLORS[r.event_type] || COLORS.other}22; border-left:3px solid ${COLORS[r.event_type] || COLORS.other};"
+                 data-id="${r.id}" onclick="window._calOpenEdit(event,'${r.id}')">
+                ${r.reminder_time ? r.reminder_time.slice(0,5)+' ' : ''}${r.lead_name}
+            </div>`).join('');
+        cells += `
+            <div class="cal-cell ${isToday ? 'cal-cell-today' : ''}" onclick="window._calOpenNew('${dateStr}', event)">
+                <span class="cal-day-num ${isToday ? 'cal-today-badge' : ''}">${d}</span>
+                <div class="cal-pills">${pills}</div>
+            </div>`;
+    }
+    grid.innerHTML = cells;
+
+    // Open new reminder modal
+    window._calOpenNew = (dateStr, e) => {
+        if (e.target.classList.contains('cal-pill') || e.target.closest('.cal-pill')) return;
+        document.getElementById('cal-reminder-id').value = '';
+        document.getElementById('cal-lead-name').value = '';
+        document.getElementById('cal-event-type').value = 'lead_followup';
+        document.getElementById('cal-time').value = '';
+        document.getElementById('cal-note').value = '';
+        document.getElementById('cal-modal-title').textContent = `Novo lembrete — ${dateStr.split('-').reverse().join('/')}`;
+        document.getElementById('cal-delete-btn').style.display = 'none';
+        document.getElementById('cal-done-btn').style.display = 'none';
+        overlay.dataset.date = dateStr;
+        overlay.style.display = 'flex';
+        refreshIcons();
+    };
+
+    // Open edit reminder modal
+    window._calOpenEdit = (e, id) => {
+        e.stopPropagation();
+        const r = (reminders || []).find(x => x.id === id);
+        if (!r) return;
+        document.getElementById('cal-reminder-id').value = r.id;
+        document.getElementById('cal-lead-name').value = r.lead_name;
+        document.getElementById('cal-event-type').value = r.event_type;
+        document.getElementById('cal-time').value = r.reminder_time ? r.reminder_time.slice(0,5) : '';
+        document.getElementById('cal-note').value = r.note || '';
+        document.getElementById('cal-modal-title').textContent = `Editar — ${r.reminder_date.split('-').reverse().join('/')}`;
+        const deleteBtn = document.getElementById('cal-delete-btn');
+        const doneBtn = document.getElementById('cal-done-btn');
+        deleteBtn.style.display = 'inline-flex';
+        doneBtn.style.display = 'inline-flex';
+        doneBtn.textContent = r.is_done ? 'Reabrir' : 'Marcar como feito';
+        overlay.dataset.date = r.reminder_date;
+        overlay.style.display = 'flex';
+        refreshIcons();
+    };
+
+    // Save
+    document.getElementById('cal-save-btn').onclick = async () => {
+        const id = document.getElementById('cal-reminder-id').value;
+        const lead_name = document.getElementById('cal-lead-name').value.trim();
+        if (!lead_name) { alert('Informe o nome do lead.'); return; }
+        const payload = {
+            lead_name,
+            event_type: document.getElementById('cal-event-type').value,
+            reminder_date: overlay.dataset.date,
+            reminder_time: document.getElementById('cal-time').value || null,
+            note: document.getElementById('cal-note').value.trim() || null
+        };
+        const { error } = id
+            ? await supabase.from(REMINDERS_TABLE).update(payload).eq('id', id)
+            : await supabase.from(REMINDERS_TABLE).insert(payload);
+        if (error) { alert('Erro: ' + error.message); return; }
+        closeModal();
+        renderCalendario();
+    };
+
+    // Delete
+    document.getElementById('cal-delete-btn').onclick = async () => {
+        const id = document.getElementById('cal-reminder-id').value;
+        if (!confirm('Excluir este lembrete?')) return;
+        await supabase.from(REMINDERS_TABLE).delete().eq('id', id);
+        closeModal();
+        renderCalendario();
+    };
+
+    // Toggle done
+    document.getElementById('cal-done-btn').onclick = async () => {
+        const id = document.getElementById('cal-reminder-id').value;
+        const r = (reminders || []).find(x => x.id === id);
+        if (!r) return;
+        await supabase.from(REMINDERS_TABLE).update({ is_done: !r.is_done }).eq('id', id);
+        closeModal();
+        renderCalendario();
+    };
 }
 
 init();
