@@ -20,9 +20,6 @@ const themeToggleBtn = document.getElementById('theme-toggle-btn');
 const userAvatar = document.getElementById('user-avatar');
 const userNameDisplay = document.getElementById('user-name-display');
 
-// REFRESH BUTTON
-const refreshBtn = document.getElementById('refresh-dashboard-btn');
-
 // SEARCH BAR LOGIC
 const searchInput = document.querySelector('.search-bar input');
 
@@ -86,7 +83,6 @@ async function init() {
     console.log("🚀 CRM FVC Initializing...");
     checkUser();
     setupNavigation();
-    setupRefreshListener();
     setupThemeToggle();
     setupRealtime();
     setupMobileMenu();
@@ -449,7 +445,6 @@ async function renderLeads() {
             <div class="table-header">
                 <h2>Lista de Leads (WhatsApp)</h2>
                 <div class="table-actions">
-                    <button class="icon-btn" onclick="fetchLeads()" style="margin-right:10px" title="Atualizar Lista">🔄</button>
                     <button class="icon-btn" onclick="window.exportToCSV()" title="Baixar contatos no formato CSV">📥 Exportar CSV</button>
                     <button class="icon-btn" onclick="window.exportToPDF()" id="pdf-export-btn" title="Baixar tarefas no formato PDF" style="margin-left:5px; color:#ef4444; border-color:#ef4444;">📄 Exportar PDF</button>
                 </div>
@@ -1366,25 +1361,6 @@ window.deleteTarefa = async (id) => {
         alert("Erro ao remover tarefa: " + e.message);
     }
 };
-
-// REFRESH LISTENER
-function setupRefreshListener() {
-    if (!refreshBtn) return;
-    refreshBtn.addEventListener('click', () => {
-        const icon = refreshBtn.querySelector('i');
-        if (icon) icon.classList.add('spin');
-        
-        const activePage = document.querySelector('.nav-item.active');
-        if (activePage) {
-            const page = activePage.getAttribute('data-page');
-            if (pages[page]) pages[page]();
-        }
-        
-        setTimeout(() => {
-            if (icon) icon.classList.remove('spin');
-        }, 800);
-    });
-}
 
 // WHATSAPP REPLY
 window._sendWhatsApp = async () => {
