@@ -23,6 +23,47 @@ const userNameDisplay = document.getElementById('user-name-display');
 // REFRESH BUTTON
 const refreshBtn = document.getElementById('refresh-dashboard-btn');
 
+// SEARCH BAR LOGIC
+const searchInput = document.querySelector('.search-bar input');
+
+if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.trim().toLowerCase();
+        
+        // Filtro Leads
+        const leadsRows = document.querySelectorAll('#leads-body tr');
+        leadsRows.forEach(row => {
+            if (row.children.length > 1) { 
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(query) ? '' : 'none';
+            }
+        });
+
+        // Filtro Conversas
+        const chatItems = document.querySelectorAll('.chat-item');
+        chatItems.forEach(item => {
+            const text = item.textContent.toLowerCase();
+            item.style.display = text.includes(query) ? '' : 'none';
+        });
+
+        // Filtro Tarefas
+        const tarefasRows = document.querySelectorAll('#tarefas-body tr');
+        tarefasRows.forEach(row => {
+            if (row.children.length > 1) {
+                const text = row.textContent.toLowerCase();
+                row.style.display = text.includes(query) ? '' : 'none';
+            }
+        });
+        
+        // Filtro Conversão (Kanban)
+        const kanbanCards = document.querySelectorAll('.kanban-card');
+        kanbanCards.forEach(card => {
+            const text = card.textContent.toLowerCase();
+            card.style.display = text.includes(query) ? '' : 'none';
+        });
+    });
+}
+
 // Pages Routing
 const pages = {
     dashboard: renderDashboard,
@@ -145,6 +186,11 @@ function setupNavigation() {
                 calendario: 'Calendário de Lembretes'
             };
             pageTitle.textContent = titles[page];
+            
+            // Clear search when changing tabs
+            if (searchInput) {
+                searchInput.value = '';
+            }
             
             // Add transition effect
             contentArea.style.opacity = '0';
