@@ -1250,20 +1250,10 @@ window._sendWhatsApp = async () => {
     refreshIcons();
 
     try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const response = await fetch(
-            `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-whatsapp`,
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${session.access_token}`
-                },
-                body: JSON.stringify({ to: sessionId, message: messageText })
-            }
-        );
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Erro desconhecido');
+        const { data: result, error: fnError } = await supabase.functions.invoke('send-whatsapp', {
+            body: { to: sessionId, message: messageText }
+        });
+        if (fnError) throw new Error(fnError.message || 'Erro desconhecido');
 
         // Save to DB
         await supabase.from(TABLE_NAME).insert({
