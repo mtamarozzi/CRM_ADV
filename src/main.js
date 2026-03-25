@@ -1464,10 +1464,23 @@ window._sendWhatsAppTemplate = async () => {
     if (popover) popover.innerHTML = '<div style="color:#94a3b8;font-size:0.8rem;padding:8px 0;">Enviando…</div>';
 
     try {
-        const { error: fnError } = await supabase.functions.invoke('send-whatsapp', {
+        const { data: fnData, error: fnError } = await supabase.functions.invoke('send-whatsapp', {
             body: { to: sessionId, type: 'template', templateName: templateId, customerName }
         });
-        if (fnError) throw new Error(fnError.message || 'Erro desconhecido');
+        if (fnError) {
+            // Tenta extrair erro detalhado da Meta API
+            let detail = fnError.message || 'Erro desconhecido';
+            try {
+                const ctx = fnError.context;
+                if (ctx) {
+                    const body = typeof ctx.json === 'function' ? await ctx.json() : (typeof ctx === 'object' ? ctx : null);
+                    if (body?.error) detail = body.error;
+                    if (body?.detail?.error?.message) detail = body.detail.error.message;
+                }
+            } catch {}
+            console.error('Meta API error detail:', detail);
+            throw new Error(detail);
+        }
 
         // Save to DB
         await supabase.from(TABLE_NAME).insert({
@@ -1505,7 +1518,7 @@ window._sendWhatsAppTemplate = async () => {
         _pendingTemplate = null;
     } catch (err) {
         console.error('Erro ao enviar template:', err);
-        if (errEl) errEl.textContent = 'Falha ao enviar template. Tente novamente.';
+        if (errEl) errEl.textContent = err.message || 'Falha ao enviar template. Tente novamente.';
         window._hideTemplatePopover();
     }
 };
