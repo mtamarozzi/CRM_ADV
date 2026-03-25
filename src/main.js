@@ -1430,9 +1430,9 @@ window._selectTemplate = async (templateId) => {
     if (popover) popover.innerHTML = '<div style="color:#94a3b8;font-size:0.8rem;padding:8px 0;">Buscando dados do contato…</div>';
 
     const digits = String(sessionId).replace(/\D/g, '').slice(-8);
-    const { data: allCobranca } = await supabase.from(COBRANCA_TABLE).select('nome, telefone, whatsapp');
+    const { data: allCobranca } = await supabase.from(COBRANCA_TABLE).select('nome, telefone');
     const match = (allCobranca || []).find(r =>
-        [r.telefone, r.whatsapp].filter(Boolean)
+        [r.telefone].filter(Boolean)
             .some(n => String(n).replace(/\D/g, '').slice(-8) === digits)
     );
     const customerName = match?.nome || sessionId;
