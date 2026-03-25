@@ -1668,10 +1668,12 @@ async function checkAlarms() {
         const { data: reminders, error } = await supabase
             .from(REMINDERS_TABLE)
             .select('*')
-            .eq('reminder_date', todayStr)
-            .neq('reminder_time', null);
+            .eq('reminder_date', todayStr);
             
-        if (error || !reminders) return;
+        if (error || !reminders) {
+            if (error) console.error("Alarms fetch error:", error);
+            return;
+        }
 
         reminders.forEach(r => {
             if (!r.reminder_time || window.alertedReminders.has(r.id) || r.is_done) return;
