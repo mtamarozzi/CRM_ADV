@@ -1250,8 +1250,17 @@ window._sendWhatsApp = async () => {
     refreshIcons();
 
     try {
+        await supabase.auth.refreshSession();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) {
+            errEl.textContent = 'Sessão expirada. Faça login novamente.';
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i data-lucide="send"></i> Enviar';
+            return;
+        }
         const { data: result, error: fnError } = await supabase.functions.invoke('send-whatsapp', {
-            body: { to: sessionId, message: messageText }
+            body: { to: sessionId, message: messageText },
+            headers: { Authorization: `Bearer ${session.access_token}` }
         });
         if (fnError) throw new Error(fnError.message || 'Erro desconhecido');
 
