@@ -1429,13 +1429,13 @@ window._selectTemplate = async (templateId) => {
     const popover = document.getElementById('template-popover');
     if (popover) popover.innerHTML = '<div style="color:#94a3b8;font-size:0.8rem;padding:8px 0;">Buscando dados do contato…</div>';
 
-    const { data: cobrancaData } = await supabase
-        .from(COBRANCA_TABLE)
-        .select('nome')
-        .or(`telefone.eq.${sessionId},session_id.eq.${sessionId}`)
-        .maybeSingle();
-
-    const customerName = cobrancaData?.nome || sessionId;
+    const digits = String(sessionId).replace(/\D/g, '').slice(-8);
+    const { data: allCobranca } = await supabase.from(COBRANCA_TABLE).select('nome, telefone, whatsapp');
+    const match = (allCobranca || []).find(r =>
+        [r.telefone, r.whatsapp].filter(Boolean)
+            .some(n => String(n).replace(/\D/g, '').slice(-8) === digits)
+    );
+    const customerName = match?.nome || sessionId;
     const resolvedBody = template.body.replace('{{customer_name}}', customerName);
     _pendingTemplate = { templateId, customerName, resolvedBody, templateName: template.name };
 
