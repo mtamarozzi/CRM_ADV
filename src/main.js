@@ -71,8 +71,15 @@ const pages = {
     calendario: renderCalendario
 };
 
-const TABLE_NAME = 'n8n_chat_histories'; 
-const COBRANCA_TABLE = 'cobranca'; 
+const TABLE_NAME = 'n8n_chat_histories';
+const COBRANCA_TABLE = 'cobranca';
+
+const WHATSAPP_TEMPLATES = [
+    { id: 'retornar_contato', name: 'Retomar Contato', body: 'Olá, {{customer_name}}! Passando para dar continuidade ao seu atendimento. Posso te ajudar agora?' },
+    { id: 'envio_proposta', name: 'Envio de Proposta', body: 'Olá, {{customer_name}}! Preparamos condições especiais para regularizar sua situação. Posso te enviar os detalhes?' },
+    { id: 'lembrete_retorno', name: 'Lembrete de Retorno', body: 'Olá, {{customer_name}}! Conforme combinado, estou passando para te apresentar nossos serviços. Tem um minutinho?' }
+];
+let _pendingTemplate = null;
 const TAREFAS_TABLE = 'tarefas';
 const REMINDERS_TABLE = 'crm_reminders';
 
@@ -704,7 +711,9 @@ async function renderConversas() {
                         Clique em um contato para ler a conversa completa
                     </div>
                 </div>
+                <div id="template-popover" style="display:none;position:relative;border-top:1px solid var(--border-color);background:var(--glass-bg);padding:12px 16px;"></div>
                 <div class="reply-bar" id="reply-bar" style="display:none;">
+                    <button id="template-btn" title="Usar Template" style="flex-shrink:0;padding:8px 12px;border-radius:8px;border:1px solid var(--border-color);background:var(--glass-bg);color:var(--text-main);cursor:pointer;font-size:0.8rem;white-space:nowrap;display:flex;align-items:center;gap:6px;"><i data-lucide="layout-template"></i><span>Template</span></button>
                     <textarea id="reply-textarea" class="reply-textarea" placeholder="Digite sua mensagem... (Ctrl+Enter para enviar)" rows="1"></textarea>
                     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
                         <button id="reply-send-btn" class="btn-primary reply-send-btn"><i data-lucide="send"></i> Enviar</button>
@@ -718,19 +727,27 @@ async function renderConversas() {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); window._sendWhatsApp(); }
     });
     document.getElementById('reply-send-btn')?.addEventListener('click', () => window._sendWhatsApp());
+    document.getElementById('template-btn')?.addEventListener('click', () => window._showTemplatePopover());
     fetchConversas();
     refreshIcons();
 }
 
 async function fetchConversas() {
     try {
+        const STATUS_ORDER = { 'aberta': 0, 'em_atendimento': 1, 'resolvida': 2 };
+        const STATUS_DOT = {
+            'aberta':          '<span title="Aberta" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-right:5px;flex-shrink:0;"></span>',
+            'em_atendimento':  '<span title="Em atendimento" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:5px;flex-shrink:0;"></span>',
+            'resolvida':       '<span title="Resolvida" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin-right:5px;flex-shrink:0;"></span>'
+        };
+
         const [mflowRes, cobrancaRes] = await Promise.all([
-            supabase.from(TABLE_NAME).select('session_id, id').order('id', { ascending: false }),
+            supabase.from(TABLE_NAME).select('session_id, id, conversation_status').order('id', { ascending: false }),
             supabase.from(COBRANCA_TABLE).select('*')
         ]);
         if (mflowRes.error) throw mflowRes.error;
         const data = mflowRes.data;
-        
+
         const cobrancaSet = new Set((cobrancaRes.data || []).flatMap(r => {
             const numbers = [r.session_id, r.whatsapp, r.telefone].filter(Boolean);
             return numbers.map(n => String(n).replace(/\\D/g, '').slice(-8));
@@ -747,12 +764,19 @@ async function fetchConversas() {
                 return true;
             });
 
+            uniqueSessions.sort((a, b) => {
+                const ao = STATUS_ORDER[a.conversation_status] ?? 3;
+                const bo = STATUS_ORDER[b.conversation_status] ?? 3;
+                return ao - bo;
+            });
+
             list.innerHTML = uniqueSessions.map(lead => {
                 const sidDigits = String(lead.session_id).replace(/\D/g, '').slice(-8);
                 const inCobranca = sidDigits ? cobrancaSet.has(sidDigits) : false;
                 const leadTag = getLeadLabel(lead.session_id);
                 const config = getLabelConfig();
-                
+                const dot = STATUS_DOT[lead.conversation_status] || '';
+
                 const nagociacaoTag = inCobranca ? '<span class="badge badge-conversao" style="font-size:0.6rem; margin-right:4px; padding:2px 6px;">Negociação</span>' : '';
                 const customTagHtml = leadTag ? `
                     <div class="tag-badge ${config[leadTag.id]?.colorClass || 'tag-color-1'}" style="margin-top:4px;">
@@ -763,7 +787,7 @@ async function fetchConversas() {
                 return `
                 <div class="chat-item" id="chat-item-${lead.session_id}" data-session-id="${lead.session_id}" onclick="window.viewChat('${lead.session_id}')">
                     <div style="font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                        ${lead.session_id} 
+                        ${dot}${lead.session_id}
                         ${nagociacaoTag}
                     </div>
                     ${customTagHtml}
@@ -947,24 +971,30 @@ function setupRealtime() {
     if (window.chatSubscription) return; // evita multisubscribe
 
     window.chatSubscription = supabase.channel('mensagens_novas')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE_NAME }, payload => {
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE_NAME }, async payload => {
             const newRow = payload.new;
             console.log("🔔 Realtime Nova mensagem recebida de", newRow.session_id);
-            
-            // 1. Atualiza o chat aberto, se for do mesmo lead
+
+            // 1. Se mensagem do cliente (human), marca conversa como aberta
+            const parsed = typeof newRow.message === 'string' ? (() => { try { return JSON.parse(newRow.message); } catch { return {}; } })() : (newRow.message || {});
+            if ((parsed.type || '').toLowerCase() === 'human') {
+                await supabase.from(TABLE_NAME)
+                    .update({ conversation_status: 'aberta' })
+                    .eq('session_id', newRow.session_id);
+            }
+
+            // 2. Atualiza o chat aberto, se for do mesmo lead
             if (window.currentChatSession === newRow.session_id) {
                 appendChatMessage(newRow);
             }
-            
-            // 2. Atualiza a lista lateral se a aba Conversas estiver aberta
+
+            // 3. Atualiza a lista lateral se a aba Conversas estiver aberta
             const conversasContainer = document.querySelector('.conversas-container');
             if (conversasContainer) {
-                // Ao invés de redesenhar tudo, idealmente você moveria o lead pro topo
-                // Mas por simplicidade, podemos chamar fetchConversas:
                 fetchConversas();
             }
-            
-            // 3. Atualiza a tela de Dashboard se ela estiver renderizada
+
+            // 4. Atualiza a tela de Dashboard se ela estiver renderizada
             const dashDiv = document.getElementById('dash-totals-mflow');
             if (dashDiv && typeof fetchDashboardData === 'function') {
                 fetchDashboardData();
@@ -1363,6 +1393,123 @@ window.deleteTarefa = async (id) => {
     }
 };
 
+// WHATSAPP TEMPLATES
+window._showTemplatePopover = () => {
+    const popover = document.getElementById('template-popover');
+    if (!popover) return;
+    _pendingTemplate = null;
+    popover.style.display = 'block';
+    popover.innerHTML = `
+        <div style="font-weight:600;font-size:0.82rem;margin-bottom:10px;color:var(--text-main);">Escolha um template</div>
+        ${WHATSAPP_TEMPLATES.map(t => `
+            <div onclick="window._selectTemplate('${t.id}')" style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-color);margin-bottom:8px;cursor:pointer;background:var(--bg-main);transition:border-color 0.15s;" onmouseover="this.style.borderColor='var(--primary-blue)'" onmouseout="this.style.borderColor='var(--border-color)'">
+                <div style="font-weight:600;font-size:0.83rem;">${t.name}</div>
+                <div style="font-size:0.75rem;color:#94a3b8;margin-top:3px;">${t.body.substring(0, 65)}…</div>
+            </div>
+        `).join('')}
+        <div style="text-align:right;margin-top:4px;">
+            <button onclick="window._hideTemplatePopover()" style="padding:5px 12px;border-radius:6px;border:1px solid var(--border-color);background:transparent;color:var(--text-main);cursor:pointer;font-size:0.8rem;">Cancelar</button>
+        </div>
+    `;
+    refreshIcons();
+};
+
+window._hideTemplatePopover = () => {
+    const popover = document.getElementById('template-popover');
+    if (popover) popover.style.display = 'none';
+    _pendingTemplate = null;
+};
+
+window._selectTemplate = async (templateId) => {
+    const template = WHATSAPP_TEMPLATES.find(t => t.id === templateId);
+    if (!template) return;
+    const sessionId = window.currentChatSession;
+    if (!sessionId) return;
+
+    const popover = document.getElementById('template-popover');
+    if (popover) popover.innerHTML = '<div style="color:#94a3b8;font-size:0.8rem;padding:8px 0;">Buscando dados do contato…</div>';
+
+    const { data: cobrancaData } = await supabase
+        .from(COBRANCA_TABLE)
+        .select('nome')
+        .or(`telefone.eq.${sessionId},session_id.eq.${sessionId}`)
+        .maybeSingle();
+
+    const customerName = cobrancaData?.nome || sessionId;
+    const resolvedBody = template.body.replace('{{customer_name}}', customerName);
+    _pendingTemplate = { templateId, customerName, resolvedBody, templateName: template.name };
+
+    if (popover) {
+        popover.innerHTML = `
+            <div style="font-weight:600;font-size:0.82rem;margin-bottom:8px;">Preview — ${template.name}</div>
+            <div style="background:var(--bg-main);border:1px solid var(--border-color);border-radius:8px;padding:10px 14px;font-size:0.85rem;line-height:1.5;">${resolvedBody}</div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+                <button onclick="window._showTemplatePopover()" style="padding:6px 14px;border-radius:6px;border:1px solid var(--border-color);background:transparent;color:var(--text-main);cursor:pointer;font-size:0.8rem;">← Voltar</button>
+                <button onclick="window._sendWhatsAppTemplate()" class="btn-primary" style="padding:6px 14px;font-size:0.8rem;display:flex;align-items:center;gap:6px;"><i data-lucide="send"></i> Enviar Template</button>
+            </div>
+        `;
+        refreshIcons();
+    }
+};
+
+window._sendWhatsAppTemplate = async () => {
+    if (!_pendingTemplate) return;
+    const sessionId = window.currentChatSession;
+    if (!sessionId) return;
+
+    const { templateId, customerName, resolvedBody } = _pendingTemplate;
+    const popover = document.getElementById('template-popover');
+    const errEl = document.getElementById('reply-error');
+
+    if (popover) popover.innerHTML = '<div style="color:#94a3b8;font-size:0.8rem;padding:8px 0;">Enviando…</div>';
+
+    try {
+        const { error: fnError } = await supabase.functions.invoke('send-whatsapp', {
+            body: { to: sessionId, type: 'template', templateName: templateId, customerName }
+        });
+        if (fnError) throw new Error(fnError.message || 'Erro desconhecido');
+
+        // Save to DB
+        await supabase.from(TABLE_NAME).insert({
+            session_id: sessionId,
+            message: { type: 'ai', content: resolvedBody },
+            created_at: new Date().toISOString()
+        });
+
+        // Update status
+        await supabase.from(TABLE_NAME)
+            .update({ conversation_status: 'em_atendimento' })
+            .eq('session_id', sessionId);
+
+        window._hideTemplatePopover();
+
+        // Optimistic append
+        const inner = document.getElementById('chat-messages-inner');
+        if (inner) {
+            const div = document.createElement('div');
+            div.className = 'message message-lead';
+            div.style.marginBottom = '12px';
+            div.innerHTML = `
+                <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
+                    <i data-lucide="layout-template" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Template enviado
+                </div>
+                <div class="message-text">${resolvedBody}</div>
+                <div style="font-size:0.7rem;opacity:0.7;margin-top:8px;text-align:right;">${new Date().toLocaleString('pt-BR')}</div>
+            `;
+            inner.appendChild(div);
+            inner.scrollTop = inner.scrollHeight;
+            refreshIcons();
+        }
+
+        fetchConversas();
+        _pendingTemplate = null;
+    } catch (err) {
+        console.error('Erro ao enviar template:', err);
+        if (errEl) errEl.textContent = 'Falha ao enviar template. Tente novamente.';
+        window._hideTemplatePopover();
+    }
+};
+
 // WHATSAPP REPLY
 window._sendWhatsApp = async () => {
     const sessionId = window.currentChatSession;
@@ -1399,6 +1546,11 @@ window._sendWhatsApp = async () => {
             message: { type: 'ai', content: messageText },
             created_at: new Date().toISOString()
         });
+
+        // Update conversation status
+        await supabase.from(TABLE_NAME)
+            .update({ conversation_status: 'em_atendimento' })
+            .eq('session_id', sessionId);
 
         // Clear and optimistic append
         textarea.value = '';
