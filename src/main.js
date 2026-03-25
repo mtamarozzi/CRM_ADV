@@ -86,6 +86,7 @@ async function init() {
     setupThemeToggle();
     setupRealtime();
     setupMobileMenu();
+    startAlarms(); // Liga os avisos em tempo real
     // Initialize Lucide icons on start
     refreshIcons();
 }
@@ -1649,3 +1650,99 @@ async function renderCalendario() {
 }
 
 init();
+
+// ALERTS & REMINDERS BACKGROUND
+window.alertedReminders = window.alertedReminders || new Set();
+
+function startAlarms() {
+    setInterval(checkAlarms, 60000); // Check every minute
+    // check immediately
+    setTimeout(checkAlarms, 2000); 
+}
+
+async function checkAlarms() {
+    try {
+        const now = new Date();
+        const todayStr = now.toISOString().split('T')[0];
+        
+        const { data: reminders, error } = await supabase
+            .from(REMINDERS_TABLE)
+            .select('*')
+            .eq('reminder_date', todayStr)
+            .eq('is_done', false)
+            .neq('reminder_time', null);
+            
+        if (error || !reminders) return;
+
+        reminders.forEach(r => {
+            if (!r.reminder_time || window.alertedReminders.has(r.id)) return;
+            
+            const [h, m] = r.reminder_time.split(':');
+            const eventTime = new Date();
+            eventTime.setHours(parseInt(h, 10), parseInt(m, 10), 0, 0);
+            
+            const diffMs = eventTime - now;
+            const diffMins = Math.floor(diffMs / 60000);
+            
+            if (diffMins >= 0 && diffMins <= 5) {
+                window.alertedReminders.add(r.id);
+                showReminderPopup(r);
+            }
+        });
+    } catch (e) {
+        console.error("Erro na rotina de alertas:", e);
+    }
+}
+
+function showReminderPopup(reminder) {
+    const popupId = 'alarm-' + reminder.id;
+    if (document.getElementById(popupId)) return;
+    
+    // Adiciona CSS para o alerta se não existir
+    if (!document.getElementById('alert-style')) {
+        const style = document.createElement('style');
+        style.id = 'alert-style';
+        style.textContent = `
+            @keyframes slideInRight {
+                from { transform: translateX(100%); opacity: 0; }
+                to { transform: translateX(0); opacity: 1; }
+            }
+            .crm-alert-msg {
+                position: fixed; top: 20px; right: 20px; background: var(--bg-main, #1e293b); 
+                border: 1px solid #3b82f6; border-left: 4px solid #3b82f6; color: #f8fafc; 
+                padding: 15px 20px; border-radius: 6px; z-index: 9999; 
+                box-shadow: 0 4px 15px rgba(0,0,0,0.5); min-width: 280px; max-width: 350px; 
+                animation: slideInRight 0.3s ease; display: flex; flex-direction: column; 
+                gap: 8px; transition: opacity 0.3s ease;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    const div = document.createElement('div');
+    div.id = popupId;
+    div.className = 'crm-alert-msg';
+    
+    const tipoMap = { lead_followup: 'Follow-up', meeting: 'Reunião', task: 'Tarefa', other: 'Outro' };
+    const eventName = tipoMap[reminder.event_type] || reminder.event_type;
+
+    div.innerHTML = \`
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div style="font-weight:bold; color:#3b82f6; display:flex; align-items:center; gap:6px;">
+                <i data-lucide="bell-ring" style="width:16px;height:16px;"></i> Lembrete Importante
+            </div>
+            <button class="icon-btn" onclick="this.closest('div').remove()" style="padding:0; margin:0;"><i data-lucide="x" style="width:16px;height:16px;"></i></button>
+        </div>
+        <div>
+            <div style="font-weight:600; font-size:1rem;">\${reminder.reminder_time.slice(0,5)} — \${reminder.lead_name}</div>
+            <div style="font-size:0.85rem; color:#94a3b8; font-weight:500;">\${eventName}</div>
+        </div>
+        \${reminder.note ? \`<div style="font-size:0.8rem; background:rgba(255,255,255,0.05); padding:8px; border-radius:4px; margin-top:4px;">\${reminder.note}</div>\` : ''}
+    \`;
+    
+    document.body.appendChild(div);
+    if (typeof refreshIcons === 'function') refreshIcons();
+    
+    // Auto remove after 15 minutes unless manually closed
+    setTimeout(() => { if (div.parentNode) div.remove(); }, 15 * 60000);
+}
