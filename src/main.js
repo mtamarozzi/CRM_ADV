@@ -1,5 +1,7 @@
 // main.js - CRM FVC Logic
 import { supabase } from './supabase.js';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 // DOM Elements - Login
 const loginScreen = document.getElementById('login-screen');
@@ -403,6 +405,7 @@ async function renderLeads() {
                 <div class="table-actions">
                     <button class="icon-btn" onclick="fetchLeads()" style="margin-right:10px" title="Atualizar Lista">🔄</button>
                     <button class="icon-btn" onclick="window.exportToCSV()" title="Baixar contatos no formato CSV">📥 Exportar CSV</button>
+                    <button class="icon-btn" onclick="window.exportToPDF()" id="pdf-export-btn" title="Baixar tarefas no formato PDF" style="margin-left:5px; color:#ef4444; border-color:#ef4444;">📄 Exportar PDF</button>
                 </div>
             </div>
             <table>
@@ -539,6 +542,109 @@ window.exportToCSV = async () => {
         btn.textContent = oldText;
     } catch (err) {
         alert("Erro ao exportar CSV: " + err.message);
+    }
+};
+
+window.exportToPDF = async () => {
+    try {
+        const btn = document.getElementById('pdf-export-btn');
+        if (!btn) return;
+        
+        const oldText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Gerando...';
+
+        const { data, error } = await supabase
+          .from('tarefas')
+          .select('*')
+          .order('data_limite', { ascending: true });
+
+        if (error) {
+            alert("Erro ao buscar tarefas. Tente novamente.");
+            btn.innerHTML = oldText;
+            btn.disabled = false;
+            return;
+        }
+
+        if (!data || data.length === 0) {
+            alert("Nenhuma tarefa encontrada para exportar.");
+            btn.innerHTML = oldText;
+            btn.disabled = false;
+            return;
+        }
+
+        const doc = new jsPDF({ orientation: 'landscape', format: 'a4' });
+        
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('pt-BR');
+        const timeStr = now.toLocaleTimeString('pt-BR').substring(0, 5);
+        
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(16);
+        doc.text("Relatório de Tarefas — CRM FVC", 14, 20);
+        
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Gerado em: ${dateStr} as ${timeStr}`, 14, 28);
+        doc.text(`Total de tarefas: ${data.length}`, 14, 34);
+
+        const tableData = data.map((item, index) => {
+            const dataLimiteFmt = item.data_limite ? new Date(item.data_limite + 'T00:00:00').toLocaleDateString('pt-BR') : '—';
+            const criadoEmFmt = item.created_at ? new Date(item.created_at).toLocaleDateString('pt-BR') : '—';
+            return [
+                index + 1,
+                item.descricao || '',
+                item.session_id || '',
+                (item.status || ''),
+                dataLimiteFmt,
+                criadoEmFmt
+            ];
+        });
+
+        autoTable(doc, {
+            startY: 40,
+            head: [['#', 'Descrição', 'Session ID', 'Status', 'Data Limite', 'Criado em']],
+            body: tableData,
+            theme: 'striped',
+            headStyles: { fillColor: [30, 41, 59], textColor: 255 },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            styles: { font: 'helvetica', fontSize: 9, cellPadding: 3, overflow: 'linebreak' },
+            columnStyles: { 1: { cellWidth: 80 } },
+            didParseCell: function(d) {
+                if (d.section === 'body' && d.column.index === 3) {
+                    const statusVal = String(d.cell.raw).toLowerCase();
+                    if (statusVal === 'concluída' || statusVal === 'concluida') {
+                        d.cell.styles.textColor = [34, 197, 94];
+                        d.cell.styles.fontStyle = 'bold';
+                    } else if (statusVal === 'pendente') {
+                        d.cell.styles.textColor = [245, 158, 11];
+                        d.cell.styles.fontStyle = 'bold';
+                    } else {
+                        d.cell.styles.textColor = [100, 116, 139];
+                    }
+                }
+            },
+            margin: { top: 40, bottom: 20 }
+        });
+
+        const pageCount = doc.internal.getNumberOfPages();
+        for (let i = 1; i <= pageCount; i++) {
+            doc.setPage(i);
+            doc.setFontSize(8);
+            doc.setTextColor(100);
+            doc.text(`CRM FVC — Exportado em ${dateStr}`, 14, doc.internal.pageSize.height - 10);
+            doc.text(`Página ${i} de ${pageCount}`, doc.internal.pageSize.width - 30, doc.internal.pageSize.height - 10);
+        }
+
+        doc.save(`tarefas_${now.getFullYear()}-${(now.getMonth()+1).toString().padStart(2,'0')}-${now.getDate().toString().padStart(2,'0')}.pdf`);
+
+        btn.innerHTML = oldText;
+        btn.disabled = false;
+    } catch (err) {
+        console.error(err);
+        alert("Erro ao gerar PDF: " + err.message);
+        const btn = document.getElementById('pdf-export-btn');
+        if (btn) { btn.disabled = false; btn.innerHTML = '📄 Exportar PDF'; }
     }
 };
 
