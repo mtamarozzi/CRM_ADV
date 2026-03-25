@@ -75,7 +75,7 @@ const TABLE_NAME = 'n8n_chat_histories';
 const COBRANCA_TABLE = 'cobranca';
 
 const WHATSAPP_TEMPLATES = [
-    { id: 'retornar_contato', name: 'Retomar Contato', body: 'Olá, {{customer_name}}! Passando para dar continuidade ao seu atendimento. Posso te ajudar agora?' },
+    { id: 'retomar_contato', name: 'Retomar Contato', body: 'Olá, {{customer_name}}! Passando para dar continuidade ao seu atendimento. Posso te ajudar agora?' },
     { id: 'envio_proposta', name: 'Envio de Proposta', body: 'Olá, {{customer_name}}! Preparamos condições especiais para regularizar sua situação. Posso te enviar os detalhes?' },
     { id: 'lembrete_retorno', name: 'Lembrete de Retorno', body: 'Olá, {{customer_name}}! Conforme combinado, estou passando para te apresentar nossos serviços. Tem um minutinho?' }
 ];
