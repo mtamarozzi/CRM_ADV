@@ -1885,7 +1885,7 @@ function showReminderPopup(reminder) {
             <div style="font-weight:bold; color:#3b82f6; display:flex; align-items:center; gap:6px;">
                 <i data-lucide="bell-ring" style="width:16px;height:16px;"></i> Lembrete Importante
             </div>
-            <button class="icon-btn" onclick="this.closest('div').remove()" style="padding:0; margin:0;"><i data-lucide="x" style="width:16px;height:16px;"></i></button>
+            <button class="icon-btn" onclick="this.closest('.crm-alert-msg').remove()" style="padding:0; margin:0;"><i data-lucide="x" style="width:16px;height:16px;"></i></button>
         </div>
         <div>
             <div style="font-weight:600; font-size:1rem;">${reminder.reminder_time.slice(0,5)} — ${reminder.lead_name}</div>
