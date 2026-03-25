@@ -1726,7 +1726,7 @@ function showReminderPopup(reminder) {
     const tipoMap = { lead_followup: 'Follow-up', meeting: 'Reunião', task: 'Tarefa', other: 'Outro' };
     const eventName = tipoMap[reminder.event_type] || reminder.event_type;
 
-    div.innerHTML = \`
+    div.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
             <div style="font-weight:bold; color:#3b82f6; display:flex; align-items:center; gap:6px;">
                 <i data-lucide="bell-ring" style="width:16px;height:16px;"></i> Lembrete Importante
@@ -1734,11 +1734,11 @@ function showReminderPopup(reminder) {
             <button class="icon-btn" onclick="this.closest('div').remove()" style="padding:0; margin:0;"><i data-lucide="x" style="width:16px;height:16px;"></i></button>
         </div>
         <div>
-            <div style="font-weight:600; font-size:1rem;">\${reminder.reminder_time.slice(0,5)} — \${reminder.lead_name}</div>
-            <div style="font-size:0.85rem; color:#94a3b8; font-weight:500;">\${eventName}</div>
+            <div style="font-weight:600; font-size:1rem;">${reminder.reminder_time.slice(0,5)} — ${reminder.lead_name}</div>
+            <div style="font-size:0.85rem; color:#94a3b8; font-weight:500;">${eventName}</div>
         </div>
-        \${reminder.note ? \`<div style="font-size:0.8rem; background:rgba(255,255,255,0.05); padding:8px; border-radius:4px; margin-top:4px;">\${reminder.note}</div>\` : ''}
-    \`;
+        ${reminder.note ? `<div style="font-size:0.8rem; background:rgba(255,255,255,0.05); padding:8px; border-radius:4px; margin-top:4px;">${reminder.note}</div>` : ''}
+    `;
     
     document.body.appendChild(div);
     if (typeof refreshIcons === 'function') refreshIcons();
