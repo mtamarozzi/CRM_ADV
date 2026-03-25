@@ -1663,19 +1663,19 @@ function startAlarms() {
 async function checkAlarms() {
     try {
         const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
+        const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+        const todayStr = localNow.toISOString().split('T')[0];
         
         const { data: reminders, error } = await supabase
             .from(REMINDERS_TABLE)
             .select('*')
             .eq('reminder_date', todayStr)
-            .eq('is_done', false)
             .neq('reminder_time', null);
             
         if (error || !reminders) return;
 
         reminders.forEach(r => {
-            if (!r.reminder_time || window.alertedReminders.has(r.id)) return;
+            if (!r.reminder_time || window.alertedReminders.has(r.id) || r.is_done) return;
             
             const [h, m] = r.reminder_time.split(':');
             const eventTime = new Date();
