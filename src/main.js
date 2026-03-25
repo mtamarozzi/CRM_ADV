@@ -1655,8 +1655,7 @@ init();
 window.alertedReminders = window.alertedReminders || new Set();
 
 function startAlarms() {
-    setInterval(checkAlarms, 60000); // Check every minute
-    // check immediately
+    setInterval(checkAlarms, 20000); // Check every 20s
     setTimeout(checkAlarms, 2000); 
 }
 
@@ -1684,7 +1683,8 @@ async function checkAlarms() {
             const diffMs = eventTime - now;
             const diffMins = Math.floor(diffMs / 60000);
             
-            if (diffMins >= 0 && diffMins <= 5) {
+            // Alert in 15min window and tolerance of 5min late
+            if (diffMins >= -5 && diffMins <= 15) {
                 window.alertedReminders.add(r.id);
                 showReminderPopup(r);
             }
