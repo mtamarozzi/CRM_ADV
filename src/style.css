@@ -698,6 +698,25 @@ tr:hover td {
     text-align: right;
 }
 
+.message-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+}
+
+.msg-status {
+    font-size: 11px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+.msg-status.sent     { color: #8a8a8a; }
+.msg-status.delivered { color: #8a8a8a; }
+.msg-status.read     { color: #53bdeb; }
+.msg-status.failed   { color: #e74c3c; cursor: help; }
+
 /* Login Overlay */
 .login-overlay {
     position: fixed;

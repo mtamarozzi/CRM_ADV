@@ -853,19 +853,20 @@ function renderFullChatHistory(rows, sessionId) {
         const rowDate = row.created_at
             ? new Date(row.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
             : null;
+        const rowMeta = { _rowDate: rowDate, _metaMessageId: row.meta_message_id || null, _messageStatus: row.message_status || null };
         try {
             if (typeof content === 'string') {
                 content = JSON.parse(content);
             }
             if (Array.isArray(content)) {
-                allMessages = allMessages.concat(content.map(m => ({ ...m, _rowDate: rowDate })));
+                allMessages = allMessages.concat(content.map(m => ({ ...m, ...rowMeta })));
             } else if (content && typeof content === 'object') {
-                allMessages.push({ ...content, _rowDate: rowDate });
+                allMessages.push({ ...content, ...rowMeta });
             } else if (content) {
-                allMessages.push({ text: content, role: 'unknown', _rowDate: rowDate });
+                allMessages.push({ text: content, role: 'unknown', ...rowMeta });
             }
         } catch (e) {
-            if (content) allMessages.push({ text: content, role: 'unknown', _rowDate: rowDate });
+            if (content) allMessages.push({ text: content, role: 'unknown', ...rowMeta });
         }
     });
 
@@ -878,15 +879,23 @@ function renderFullChatHistory(rows, sessionId) {
         const role = (msg.role || msg.sender || msg.type || '').toLowerCase();
         const isIA = role.includes('assistant') || role.includes('ia') || role.includes('bot') || role.includes('ai');
         const text = msg.content || msg.text || msg.message || msg.msg || (typeof msg === 'string' ? msg : JSON.stringify(msg));
-        const dateHtml = msg._rowDate ? `<div style="font-size:0.7rem; opacity:0.7; margin-top:8px; text-align:${isIA ? 'left':'right'}">${msg._rowDate}</div>` : '';
+        const metaId = msg._metaMessageId;
+        const status = msg._messageStatus || 'sent';
+        const dataAttr = (isIA && metaId) ? ` data-message-id="${metaId}"` : '';
+        const statusHtml = (isIA && metaId) ? `<span class="msg-status ${status}"${status === 'failed' ? ' title="Falha no envio"' : ''}>${getStatusIcon(status)}</span>` : '';
+        const footerHtml = `
+            <div class="message-footer">
+                ${msg._rowDate ? `<span class="message-time">${msg._rowDate}</span>` : '<span></span>'}
+                ${statusHtml}
+            </div>`;
 
         return `
-            <div class="message ${isIA ? 'message-lead' : 'message-ia'}" style="margin-bottom: 12px;">
+            <div class="message ${isIA ? 'message-lead' : 'message-ia'}"${dataAttr} style="margin-bottom: 12px;">
                 <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
                     ${isIA ? '<i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente' : '<i data-lucide="user" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Cliente'}
                 </div>
                 <div class="message-text" style="word-break: break-word;">${text}</div>
-                ${dateHtml}
+                ${footerHtml}
             </div>
         `;
     }).join('');
@@ -966,9 +975,37 @@ window.manageLabels = () => {
     }
 };
 
+function getStatusIcon(status) {
+    switch(status) {
+        case 'sent':      return '✓';
+        case 'delivered': return '✓✓';
+        case 'read':      return '✓✓';
+        case 'failed':    return '✗';
+        default:          return '';
+    }
+}
+
 // REALTIME SETUP
 function setupRealtime() {
     if (window.chatSubscription) return; // evita multisubscribe
+
+    // Listener para atualizações de status de entrega
+    supabase.channel('message-status')
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: TABLE_NAME }, (payload) => {
+            const updated = payload.new;
+            if (updated.meta_message_id && updated.message_status) {
+                const bubble = document.querySelector(`[data-message-id="${updated.meta_message_id}"]`);
+                if (bubble) {
+                    const statusEl = bubble.querySelector('.msg-status');
+                    if (statusEl) {
+                        statusEl.className = `msg-status ${updated.message_status}`;
+                        statusEl.textContent = getStatusIcon(updated.message_status);
+                        if (updated.message_status === 'failed') statusEl.title = 'Falha no envio';
+                    }
+                }
+            }
+        })
+        .subscribe();
 
     window.chatSubscription = supabase.channel('mensagens_novas')
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE_NAME }, async payload => {
@@ -1482,10 +1519,14 @@ window._sendWhatsAppTemplate = async () => {
             throw new Error(detail);
         }
 
+        const metaMessageId = fnData?.data?.messages?.[0]?.id || null;
+
         // Save to DB
         await supabase.from(TABLE_NAME).insert({
             session_id: sessionId,
             message: { type: 'ai', content: resolvedBody },
+            meta_message_id: metaMessageId,
+            message_status: 'sent',
             created_at: new Date().toISOString()
         });
 
@@ -1502,12 +1543,16 @@ window._sendWhatsAppTemplate = async () => {
             const div = document.createElement('div');
             div.className = 'message message-lead';
             div.style.marginBottom = '12px';
+            if (metaMessageId) div.setAttribute('data-message-id', metaMessageId);
             div.innerHTML = `
                 <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
                     <i data-lucide="layout-template" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Template enviado
                 </div>
                 <div class="message-text">${resolvedBody}</div>
-                <div style="font-size:0.7rem;opacity:0.7;margin-top:8px;text-align:right;">${new Date().toLocaleString('pt-BR')}</div>
+                <div class="message-footer">
+                    <span class="message-time">${new Date().toLocaleString('pt-BR')}</span>
+                    ${metaMessageId ? `<span class="msg-status sent">${getStatusIcon('sent')}</span>` : ''}
+                </div>
             `;
             inner.appendChild(div);
             inner.scrollTop = inner.scrollHeight;
@@ -1553,10 +1598,14 @@ window._sendWhatsApp = async () => {
         });
         if (fnError) throw new Error(fnError.message || 'Erro desconhecido');
 
+        const metaMessageId = result?.data?.messages?.[0]?.id || null;
+
         // Save to DB
         await supabase.from(TABLE_NAME).insert({
             session_id: sessionId,
             message: { type: 'ai', content: messageText },
+            meta_message_id: metaMessageId,
+            message_status: 'sent',
             created_at: new Date().toISOString()
         });
 
@@ -1572,12 +1621,16 @@ window._sendWhatsApp = async () => {
             const div = document.createElement('div');
             div.className = 'message message-lead';
             div.style.marginBottom = '12px';
+            if (metaMessageId) div.setAttribute('data-message-id', metaMessageId);
             div.innerHTML = `
                 <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
                     <i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente
                 </div>
                 <div class="message-text">${messageText}</div>
-                <div style="font-size:0.7rem;opacity:0.7;margin-top:8px;text-align:right;">${new Date().toLocaleString('pt-BR')}</div>
+                <div class="message-footer">
+                    <span class="message-time">${new Date().toLocaleString('pt-BR')}</span>
+                    ${metaMessageId ? `<span class="msg-status sent">${getStatusIcon('sent')}</span>` : ''}
+                </div>
             `;
             inner.appendChild(div);
             inner.scrollTop = inner.scrollHeight;
