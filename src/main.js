@@ -251,9 +251,42 @@ function renderDashboard() {
                 </div>
             </div>
         </div>
+        <div class="ai-metrics-section">
+            <div class="ai-metrics-header">
+                <h2>Performance da IA</h2>
+                <span class="ai-period-badge">Últimos 30 dias</span>
+            </div>
+            <div class="ai-metrics-grid">
+                <div class="ai-metric-card">
+                    <i data-lucide="trending-up" class="ai-metric-icon"></i>
+                    <div class="ai-metric-value" id="ai-taxa-conversao">...</div>
+                    <div class="ai-metric-label">Taxa de Conversão</div>
+                    <div class="ai-metric-sublabel">Leads → Pagamentos (30d)</div>
+                </div>
+                <div class="ai-metric-card">
+                    <i data-lucide="bot" class="ai-metric-icon"></i>
+                    <div class="ai-metric-value" id="ai-taxa-resolucao">...</div>
+                    <div class="ai-metric-label">Resolução da IA</div>
+                    <div class="ai-metric-sublabel">Resolvidas pela IA (30d)</div>
+                </div>
+                <div class="ai-metric-card">
+                    <i data-lucide="clock" class="ai-metric-icon"></i>
+                    <div class="ai-metric-value" id="ai-horario-pico">...</div>
+                    <div class="ai-metric-label">Horário de Pico</div>
+                    <div class="ai-metric-sublabel">Pico de conversas (30d)</div>
+                </div>
+                <div class="ai-metric-card">
+                    <i data-lucide="timer" class="ai-metric-icon"></i>
+                    <div class="ai-metric-value" id="ai-tempo-medio">...</div>
+                    <div class="ai-metric-label">Tempo Médio</div>
+                    <div class="ai-metric-sublabel">Duração por conversa (30d)</div>
+                </div>
+            </div>
+        </div>
     `;
     updateDashCounts();
     renderDashboardCharts();
+    updateAIPerformanceMetrics();
     refreshIcons();
 }
 
@@ -443,6 +476,23 @@ async function renderDashboardCharts() {
         });
     } catch (e) {
         console.error("Chart rendering error:", e);
+    }
+}
+
+async function updateAIPerformanceMetrics() {
+    const ids = ['ai-taxa-conversao', 'ai-taxa-resolucao', 'ai-horario-pico', 'ai-tempo-medio'];
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    try {
+        const { data, error } = await supabase.rpc('get_ai_performance_metrics');
+        if (error) throw error;
+        const m = Array.isArray(data) ? data[0] : data;
+        set('ai-taxa-conversao', m.taxa_conversao ?? '--');
+        set('ai-taxa-resolucao', m.taxa_resolucao ?? '--');
+        set('ai-horario-pico',   m.horario_pico  ?? '--');
+        set('ai-tempo-medio',    m.tempo_medio   ?? '--');
+    } catch (e) {
+        console.warn('AI metrics error:', e.message);
+        ids.forEach(id => set(id, '--'));
     }
 }
 

@@ -1263,6 +1263,88 @@ tr:hover td {
 }
 .btn-danger:hover { background: #dc2626; }
 
+/* AI Performance Metrics */
+.ai-metrics-section {
+    margin-top: 32px;
+    margin-bottom: 32px;
+}
+
+.ai-metrics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.ai-metrics-header h2 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.ai-period-badge {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: var(--border-color);
+    padding: 4px 10px;
+    border-radius: 12px;
+}
+
+.ai-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+}
+
+.ai-metric-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.ai-metric-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-md);
+}
+
+.ai-metric-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--primary-blue);
+    margin-bottom: 12px;
+}
+
+.ai-metric-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 6px;
+}
+
+.ai-metric-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 2px;
+}
+
+.ai-metric-sublabel {
+    font-size: 0.72rem;
+    color: var(--primary-blue);
+}
+
+@media (max-width: 1200px) {
+    .ai-metrics-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 600px) {
+    .ai-metrics-grid { grid-template-columns: 1fr; }
+}
+
 [data-theme="dark"] .stat-card,
 [data-theme="dark"] .data-table-container,
 [data-theme="dark"] .chat-list,
@@ -1271,7 +1353,8 @@ tr:hover td {
 [data-theme="dark"] .kanban-card,
 [data-theme="dark"] .top-header,
 [data-theme="dark"] .login-card,
-[data-theme="dark"] .modal-card {
+[data-theme="dark"] .modal-card,
+[data-theme="dark"] .ai-metric-card {
     background: #1e293b;
     border-color: #334155;
 }
