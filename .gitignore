@@ -1,6 +1,10 @@
 node_modules/
 dist/
 .env
+
+# Credenciais e workflows com tokens sensíveis
+Workflow_Json/
+arquivos/API_Key_n8n.md
 .env.local
 .env.development.local
 .env.test.local
