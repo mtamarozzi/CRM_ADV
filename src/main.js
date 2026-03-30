@@ -1,5 +1,15 @@
 // main.js - CRM FVC Logic
 import { supabase } from './supabase.js';
+
+function escapeHtml(str) {
+    if (typeof str !== 'string') return String(str ?? '');
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -586,7 +596,7 @@ async function fetchLeads() {
         refreshIcons();
     } catch (err) {
         const body = document.getElementById('leads-body');
-        if (body) body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444">Erro: ${err.message}</td></tr>`;
+        if (body) { console.error('[CRM] Erro leads:', err); body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444">Erro ao carregar leads. Tente novamente.</td></tr>`; }
     }
 }
 
@@ -849,7 +859,7 @@ async function fetchConversas() {
         }
     } catch (err) {
         const list = document.getElementById('chat-list');
-        if (list) list.innerHTML = `<div style="padding:20px; text-align:center; color:#ef4444">Erro: ${err.message}</div>`;
+        if (list) { console.error('[CRM] Erro conversas:', err); list.innerHTML = `<div style="padding:20px; text-align:center; color:#ef4444">Erro ao carregar conversas. Tente novamente.</div>`; }
     }
 }
 
@@ -877,7 +887,7 @@ window.viewChat = (sessionId) => {
         .order('id', { ascending: true }) 
         .then(({ data, error }) => {
             if (error) {
-                messageContainer.innerHTML = `<div style="color:#ef4444; text-align:center">Erro ao carregar: ${error.message}</div>`;
+                console.error('[CRM] Erro mensagens:', error); messageContainer.innerHTML = `<div style="color:#ef4444; text-align:center">Erro ao carregar mensagens. Tente novamente.</div>`;
                 return;
             }
             if (data && data.length > 0) {
@@ -944,7 +954,7 @@ function renderFullChatHistory(rows, sessionId) {
                 <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
                     ${isIA ? '<i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente' : '<i data-lucide="user" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Cliente'}
                 </div>
-                <div class="message-text" style="word-break: break-word;">${text}</div>
+                <div class="message-text" style="word-break: break-word;">${escapeHtml(text)}</div>
                 ${footerHtml}
             </div>
         `;
@@ -1119,7 +1129,7 @@ function appendChatMessage(row) {
                 <div style="font-weight: 700; font-size: 0.75rem; margin-bottom: 6px; opacity: 0.8;">
                     ${isIA ? '<i data-lucide="bot" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> IA Assistente' : '<i data-lucide="user" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:4px;"></i> Cliente'}
                 </div>
-                <div class="message-text">${text}</div>
+                <div class="message-text">${escapeHtml(text)}</div>
                 <div style="font-size:0.7rem; opacity:0.7; margin-top:8px; text-align:${isIA ? 'left':'right'}">${timestamp}</div>
             </div>
         `;
@@ -1280,7 +1290,7 @@ async function fetchConversao() {
         const badge = document.getElementById(`kbadge-${s.id.replace(/ /g,'_')}`);
         if (!col) return;
 
-        if (error) { col.innerHTML = `<div style="color:#ef4444;font-size:0.8rem;padding:8px;">${error.message}</div>`; return; }
+        if (error) { console.error('[CRM] Kanban error:', error); col.innerHTML = `<div style="color:#ef4444;font-size:0.8rem;padding:8px;">Erro ao carregar leads. Tente novamente.</div>`; return; }
 
         const leads = (data || []).filter(d => (d.pipeline_stage || 'Novo Lead') === s.id);
         if (badge) badge.textContent = leads.length;
@@ -1291,12 +1301,13 @@ async function fetchConversao() {
         }
 
         col.innerHTML = leads.map(lead => {
-            const nome = lead.nome || 'Lead sem nome';
-            const tel = lead.telefone || '';
-            const cpf = lead.cpf || '';
+            const nome = escapeHtml(lead.nome || 'Lead sem nome');
+            const tel = escapeHtml(lead.telefone || '');
+            const cpf = escapeHtml(lead.cpf || '');
             const dt = lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : '';
-            const resumo = lead.resumo_ia || '';
+            const resumo = escapeHtml(lead.resumo_ia || '');
             const valor = lead.valor ? lead.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
+            const plano = escapeHtml(lead.plano || '');
             return `
             <div class="kanban-card" draggable="true"
                  ondragstart="event.dataTransfer.setData('text/plain','${lead.id}');this.classList.add('kanban-dragging')"
@@ -1312,8 +1323,8 @@ async function fetchConversao() {
                 </div>
                 ${resumo ? `<div style="border-left:3px solid #8b5cf6;padding:5px 8px;background:rgba(139,92,246,0.08);border-radius:4px;font-size:0.72rem;font-style:italic;color:#8b5cf6;"><strong>Resumo IA:</strong> ${resumo.slice(0,120)}${resumo.length>120?'...':''}</div>` : ''}
                 <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;">
-                    <span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:${s.color}22;color:${s.color};font-weight:600;">${s.id}</span>
-                    ${lead.plano ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#7c3aed22;color:#7c3aed;font-weight:600;">${lead.plano}</span>` : ''}
+                    <span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:${s.color}22;color:${s.color};font-weight:600;">${escapeHtml(s.id)}</span>
+                    ${plano ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#7c3aed22;color:#7c3aed;font-weight:600;">${plano}</span>` : ''}
                     ${valor ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#0891b222;color:#0891b2;font-weight:600;">${valor}</span>` : ''}
                     ${lead.contrato_assinado ? `<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:600;">✓ Contrato</span>` : ''}
                 </div>
@@ -1435,7 +1446,7 @@ async function fetchTarefas() {
         refreshIcons();
     } catch (err) {
         const body = document.getElementById('tarefas-body');
-        if (body) body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444; padding: 20px;">Erro (Crie a tabela 'tarefas' no Supabase): ${err.message}</td></tr>`;
+        if (body) { console.error('[CRM] Erro tarefas:', err); body.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ef4444; padding: 20px;">Erro ao carregar tarefas. Tente novamente.</td></tr>`; }
     }
 }
 
@@ -1540,6 +1551,8 @@ window._selectTemplate = async (templateId) => {
 };
 
 window._sendWhatsAppTemplate = async () => {
+    if (Date.now() - _lastWaSent < WA_COOLDOWN_MS) return;
+    _lastWaSent = Date.now();
     if (!_pendingTemplate) return;
     const sessionId = window.currentChatSession;
     if (!sessionId) return;
@@ -1598,7 +1611,7 @@ window._sendWhatsAppTemplate = async () => {
                 <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
                     <i data-lucide="layout-template" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Template enviado
                 </div>
-                <div class="message-text">${resolvedBody}</div>
+                <div class="message-text">${escapeHtml(resolvedBody)}</div>
                 <div class="message-footer">
                     <span class="message-time">${new Date().toLocaleString('pt-BR')}</span>
                     ${metaMessageId ? `<span class="msg-status sent">${getStatusIcon('sent')}</span>` : ''}
@@ -1619,7 +1632,12 @@ window._sendWhatsAppTemplate = async () => {
 };
 
 // WHATSAPP REPLY
+let _lastWaSent = 0;
+const WA_COOLDOWN_MS = 3000;
+
 window._sendWhatsApp = async () => {
+    if (Date.now() - _lastWaSent < WA_COOLDOWN_MS) return;
+    _lastWaSent = Date.now();
     const sessionId = window.currentChatSession;
     if (!sessionId) return;
     const textarea = document.getElementById('reply-textarea');
@@ -1634,7 +1652,13 @@ window._sendWhatsApp = async () => {
     refreshIcons();
 
     try {
-        await supabase.auth.refreshSession();
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) {
+            errEl.textContent = 'Sessão expirada. Faça login novamente.';
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i data-lucide="send"></i> Enviar';
+            return;
+        }
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
             errEl.textContent = 'Sessão expirada. Faça login novamente.';
@@ -1676,7 +1700,7 @@ window._sendWhatsApp = async () => {
                 <div style="font-weight:700;font-size:0.75rem;margin-bottom:6px;opacity:0.8;">
                     <i data-lucide="headphones" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:4px;"></i> Atendente
                 </div>
-                <div class="message-text">${messageText}</div>
+                <div class="message-text">${escapeHtml(messageText)}</div>
                 <div class="message-footer">
                     <span class="message-time">${new Date().toLocaleString('pt-BR')}</span>
                     ${metaMessageId ? `<span class="msg-status sent">${getStatusIcon('sent')}</span>` : ''}
@@ -1809,7 +1833,7 @@ async function renderCalendario() {
         .order('reminder_time', { ascending: true, nullsFirst: true });
 
     const grid = document.getElementById('cal-grid');
-    if (error) { grid.innerHTML = `<p style="color:#ef4444;padding:16px;">Erro ao carregar: ${error.message}</p>`; return; }
+    if (error) { console.error('[CRM] Erro calendário:', error); grid.innerHTML = `<p style="color:#ef4444;padding:16px;">Erro ao carregar calendário. Tente novamente.</p>`; return; }
 
     // Group by day
     const byDay = {};
