@@ -76,6 +76,7 @@ const pages = {
     dashboard: renderDashboard,
     leads: renderLeads,
     conversas: renderConversas,
+    livechat: renderLiveChat,
     conversao: renderConversao,
     tarefas: renderTarefas,
     calendario: renderCalendario
@@ -195,6 +196,7 @@ function setupNavigation() {
                 dashboard: 'Painel Geral',
                 leads: 'Gestão de Leads',
                 conversas: 'Conversas Ativas',
+                livechat: 'Chat Widget',
                 conversao: 'Gestão de Conversão',
                 tarefas: 'Minhas Tarefas',
                 calendario: 'Calendário de Lembretes'
@@ -2040,3 +2042,347 @@ function showReminderPopup(reminder) {
     // Auto remove after 15 minutes unless manually closed
     setTimeout(() => { if (div.parentNode) div.remove(); }, 15 * 60000);
 }
+
+// ═══════════════════════════════════════════════════════════════
+// LIVE CHAT MODULE
+// ═══════════════════════════════════════════════════════════════
+
+const CHAT_CONV_TABLE = 'chat_conversations';
+const CHAT_MSG_TABLE = 'chat_messages';
+
+let _liveCurrentConv = null;
+let _liveChatChannel = null;
+let _liveChatConvChannel = null;
+let _liveNotifSound = null;
+
+// Notif sound (generated tone)
+function _playNotifSound() {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 880;
+        osc.type = 'sine';
+        gain.gain.value = 0.15;
+        osc.start();
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        osc.stop(ctx.currentTime + 0.35);
+    } catch(e) {}
+}
+
+async function renderLiveChat() {
+    contentArea.innerHTML = `
+        <div class="livechat-container">
+            <aside class="livechat-list" id="livechat-list">
+                <div class="livechat-list-header">
+                    <h3>Conversas</h3>
+                    <span class="livechat-count" id="livechat-count">0</span>
+                </div>
+                <div id="livechat-conversations" style="flex:1; overflow-y:auto;">
+                    <div style="padding:20px; text-align:center; color:#64748b">Buscando conversas...</div>
+                </div>
+            </aside>
+            <section class="livechat-window">
+                <div class="livechat-chat-header" id="livechat-chat-header" style="display:none;">
+                    <div class="livechat-chat-header-info">
+                        <div class="livechat-visitor-avatar" id="lc-visitor-avatar">V</div>
+                        <div>
+                            <div class="livechat-visitor-name" id="lc-visitor-name">Visitante</div>
+                            <div class="livechat-visitor-meta" id="lc-visitor-meta"></div>
+                        </div>
+                    </div>
+                    <div class="livechat-chat-header-actions">
+                        <div class="livechat-mode-toggle" id="lc-mode-toggle">
+                            <button class="lc-mode-btn lc-mode-ai active" id="lc-btn-ai" title="IA Mariana respondendo">
+                                <i data-lucide="bot"></i> IA
+                            </button>
+                            <button class="lc-mode-btn lc-mode-human" id="lc-btn-human" title="Você assume a conversa">
+                                <i data-lucide="user"></i> Humano
+                            </button>
+                        </div>
+                        <button class="icon-btn lc-resolve-btn" id="lc-resolve-btn" title="Encerrar conversa">
+                            <i data-lucide="check-circle"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="livechat-messages" id="livechat-messages">
+                    <div class="livechat-empty-state">
+                        <i data-lucide="message-circle" style="width:48px;height:48px;color:#94a3b8;"></i>
+                        <p>Selecione uma conversa para visualizar</p>
+                    </div>
+                </div>
+                <div class="livechat-input-bar" id="livechat-input-bar" style="display:none;">
+                    <textarea id="livechat-input" class="livechat-textarea" placeholder="Digite sua mensagem... (Enter para enviar)" rows="1"></textarea>
+                    <button id="livechat-send" class="livechat-send-btn"><i data-lucide="send"></i></button>
+                </div>
+            </section>
+        </div>
+    `;
+
+    // Events
+    document.getElementById('livechat-send')?.addEventListener('click', _lcSendMessage);
+    document.getElementById('livechat-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); _lcSendMessage(); }
+    });
+    document.getElementById('lc-btn-ai')?.addEventListener('click', () => _lcToggleMode('ai_mode'));
+    document.getElementById('lc-btn-human')?.addEventListener('click', () => _lcToggleMode('human_mode'));
+    document.getElementById('lc-resolve-btn')?.addEventListener('click', _lcResolveConversation);
+
+    await _lcFetchConversations();
+    _lcSetupRealtime();
+    refreshIcons();
+}
+
+async function _lcFetchConversations() {
+    try {
+        const { data, error } = await supabase
+            .from(CHAT_CONV_TABLE)
+            .select('*')
+            .neq('status', 'resolved')
+            .order('updated_at', { ascending: false });
+
+        if (error) throw error;
+
+        const container = document.getElementById('livechat-conversations');
+        const countEl = document.getElementById('livechat-count');
+        if (!container) return;
+
+        if (countEl) countEl.textContent = data?.length || 0;
+
+        if (!data || data.length === 0) {
+            container.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b">Nenhuma conversa ativa.</div>';
+            return;
+        }
+
+        container.innerHTML = data.map(conv => {
+            const initial = (conv.visitor_name || 'V').charAt(0).toUpperCase();
+            const statusClass = conv.status === 'human_mode' ? 'lc-status-human' : conv.status === 'ai_mode' ? 'lc-status-ai' : 'lc-status-resolved';
+            const statusLabel = conv.status === 'human_mode' ? '👨‍💼 Humano' : conv.status === 'ai_mode' ? '🤖 IA' : '✅ Resolvida';
+            const time = new Date(conv.updated_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            const unread = conv.unread_count > 0 ? `<span class="lc-unread-badge">${conv.unread_count}</span>` : '';
+            const activeClass = _liveCurrentConv === conv.id ? 'active' : '';
+
+            return `
+                <div class="lc-conv-item ${activeClass}" data-conv-id="${conv.id}" onclick="window._lcOpenConversation('${conv.id}')">
+                    <div class="lc-conv-avatar">${initial}</div>
+                    <div class="lc-conv-info">
+                        <div class="lc-conv-name">
+                            <span>${escapeHtml(conv.visitor_name || 'Visitante')}</span>
+                            <span class="lc-conv-time">${time}</span>
+                        </div>
+                        <div class="lc-conv-meta">
+                            <span class="lc-status-badge ${statusClass}">${statusLabel}</span>
+                            ${unread}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // Update nav badge
+        const totalUnread = data.reduce((sum, c) => sum + (c.unread_count || 0), 0);
+        const navBadge = document.getElementById('livechat-badge');
+        if (navBadge) {
+            if (totalUnread > 0) {
+                navBadge.textContent = totalUnread;
+                navBadge.style.display = 'inline-flex';
+            } else {
+                navBadge.style.display = 'none';
+            }
+        }
+
+    } catch (err) {
+        console.error('[LiveChat] Erro ao buscar conversas:', err);
+    }
+}
+
+window._lcOpenConversation = async (convId) => {
+    _liveCurrentConv = convId;
+
+    // Mark as read
+    await supabase.from(CHAT_CONV_TABLE).update({ unread_count: 0 }).eq('id', convId);
+
+    // Highlight in list
+    document.querySelectorAll('.lc-conv-item').forEach(el => el.classList.remove('active'));
+    const activeEl = document.querySelector(`[data-conv-id="${convId}"]`);
+    if (activeEl) activeEl.classList.add('active');
+
+    // Get conversation + messages
+    const [convRes, msgRes] = await Promise.all([
+        supabase.from(CHAT_CONV_TABLE).select('*').eq('id', convId).single(),
+        supabase.from(CHAT_MSG_TABLE).select('*').eq('conversation_id', convId).order('created_at', { ascending: true })
+    ]);
+
+    const conv = convRes.data;
+    const messages = msgRes.data || [];
+
+    // Update header
+    const header = document.getElementById('livechat-chat-header');
+    const inputBar = document.getElementById('livechat-input-bar');
+    if (header) header.style.display = 'flex';
+    if (inputBar) inputBar.style.display = 'flex';
+
+    const avatarEl = document.getElementById('lc-visitor-avatar');
+    const nameEl = document.getElementById('lc-visitor-name');
+    const metaEl = document.getElementById('lc-visitor-meta');
+    if (avatarEl) avatarEl.textContent = (conv?.visitor_name || 'V').charAt(0).toUpperCase();
+    if (nameEl) nameEl.textContent = conv?.visitor_name || 'Visitante';
+    if (metaEl) {
+        const parts = [];
+        if (conv?.visitor_email) parts.push(conv.visitor_email);
+        if (conv?.page_url) parts.push(conv.page_url);
+        metaEl.textContent = parts.join(' • ') || 'Widget do site';
+    }
+
+    // Update mode toggle
+    _lcUpdateModeUI(conv?.status || 'ai_mode');
+
+    // Render messages
+    const msgContainer = document.getElementById('livechat-messages');
+    if (msgContainer) {
+        msgContainer.innerHTML = messages.map(msg => _lcRenderMessage(msg)).join('');
+        msgContainer.scrollTop = msgContainer.scrollHeight;
+    }
+
+    refreshIcons();
+    _lcFetchConversations(); // refresh unread counts
+};
+
+function _lcRenderMessage(msg) {
+    const isVisitor = msg.sender_type === 'visitor';
+    const isHuman = msg.sender_type === 'human';
+    const isAI = msg.sender_type === 'ai';
+
+    const senderIcon = isVisitor ? 'user' : isHuman ? 'headphones' : 'bot';
+    const senderLabel = isVisitor ? 'Visitante' : isHuman ? 'Você (Humano)' : 'IA Mariana';
+    const bubbleClass = isVisitor ? 'lc-bubble-visitor' : isHuman ? 'lc-bubble-human' : 'lc-bubble-ai';
+    const alignClass = isVisitor ? 'lc-msg-right' : 'lc-msg-left';
+    const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+    return `
+        <div class="lc-message ${alignClass}">
+            <div class="lc-msg-sender">
+                <i data-lucide="${senderIcon}" style="width:12px;height:12px;"></i>
+                ${senderLabel}
+            </div>
+            <div class="lc-msg-bubble ${bubbleClass}">${escapeHtml(msg.content)}</div>
+            <div class="lc-msg-time">${time}</div>
+        </div>
+    `;
+}
+
+async function _lcSendMessage() {
+    const input = document.getElementById('livechat-input');
+    const text = input?.value.trim();
+    if (!text || !_liveCurrentConv) return;
+
+    input.value = '';
+
+    try {
+        const { data, error } = await supabase.from(CHAT_MSG_TABLE).insert({
+            conversation_id: _liveCurrentConv,
+            sender_type: 'human',
+            sender_name: 'Atendente',
+            content: text
+        }).select();
+
+        if (error) throw error;
+        if (data && data[0]) {
+            const msgContainer = document.getElementById('livechat-messages');
+            if (msgContainer) {
+                msgContainer.insertAdjacentHTML('beforeend', _lcRenderMessage(data[0]));
+                msgContainer.scrollTop = msgContainer.scrollHeight;
+                refreshIcons();
+            }
+        }
+    } catch (err) {
+        console.error('[LiveChat] Erro ao enviar:', err);
+    }
+}
+
+async function _lcToggleMode(newStatus) {
+    if (!_liveCurrentConv) return;
+    try {
+        await supabase.from(CHAT_CONV_TABLE)
+            .update({ status: newStatus })
+            .eq('id', _liveCurrentConv);
+        _lcUpdateModeUI(newStatus);
+        _lcFetchConversations();
+    } catch (err) {
+        console.error('[LiveChat] Erro ao mudar modo:', err);
+    }
+}
+
+function _lcUpdateModeUI(status) {
+    const btnAI = document.getElementById('lc-btn-ai');
+    const btnHuman = document.getElementById('lc-btn-human');
+    if (btnAI && btnHuman) {
+        btnAI.classList.toggle('active', status === 'ai_mode');
+        btnHuman.classList.toggle('active', status === 'human_mode');
+    }
+}
+
+async function _lcResolveConversation() {
+    if (!_liveCurrentConv) return;
+    if (!confirm('Deseja encerrar esta conversa?')) return;
+    try {
+        await supabase.from(CHAT_CONV_TABLE)
+            .update({ status: 'resolved' })
+            .eq('id', _liveCurrentConv);
+        _liveCurrentConv = null;
+        await _lcFetchConversations();
+        document.getElementById('livechat-chat-header').style.display = 'none';
+        document.getElementById('livechat-input-bar').style.display = 'none';
+        document.getElementById('livechat-messages').innerHTML = `
+            <div class="livechat-empty-state">
+                <i data-lucide="check-circle" style="width:48px;height:48px;color:#22c55e;"></i>
+                <p>Conversa encerrada com sucesso</p>
+            </div>
+        `;
+        refreshIcons();
+    } catch (err) {
+        console.error('[LiveChat] Erro ao resolver:', err);
+    }
+}
+
+function _lcSetupRealtime() {
+    // Clean previous subscriptions
+    if (_liveChatChannel) supabase.removeChannel(_liveChatChannel);
+    if (_liveChatConvChannel) supabase.removeChannel(_liveChatConvChannel);
+
+    // Listen for new messages
+    _liveChatChannel = supabase.channel('livechat-messages')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: CHAT_MSG_TABLE }, (payload) => {
+            const newMsg = payload.new;
+            // If we're viewing this conversation, append it
+            if (_liveCurrentConv === newMsg.conversation_id && newMsg.sender_type !== 'human') {
+                const msgContainer = document.getElementById('livechat-messages');
+                if (msgContainer) {
+                    msgContainer.insertAdjacentHTML('beforeend', _lcRenderMessage(newMsg));
+                    msgContainer.scrollTop = msgContainer.scrollHeight;
+                    refreshIcons();
+                }
+                // Mark as read since we're viewing
+                supabase.from(CHAT_CONV_TABLE).update({ unread_count: 0 }).eq('id', newMsg.conversation_id);
+            }
+
+            // Play notification for visitor messages
+            if (newMsg.sender_type === 'visitor') {
+                _playNotifSound();
+            }
+
+            // Refresh conversation list
+            _lcFetchConversations();
+        })
+        .subscribe();
+
+    // Listen for conversation updates (new conversations, status changes)
+    _liveChatConvChannel = supabase.channel('livechat-convs')
+        .on('postgres_changes', { event: '*', schema: 'public', table: CHAT_CONV_TABLE }, () => {
+            _lcFetchConversations();
+        })
+        .subscribe();
+}
+

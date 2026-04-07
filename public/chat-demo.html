@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo - CRM FVC Chat Widget</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+            min-height: 100vh;
+            color: #f8fafc;
+        }
+
+        .demo-hero {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 80px 24px;
+            text-align: center;
+        }
+
+        .demo-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            background: rgba(37, 99, 235, 0.15);
+            border: 1px solid rgba(37, 99, 235, 0.3);
+            border-radius: 100px;
+            color: #60a5fa;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 24px;
+        }
+
+        .demo-hero h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            line-height: 1.1;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .demo-hero p {
+            font-size: 1.1rem;
+            color: #94a3b8;
+            line-height: 1.6;
+            margin-bottom: 32px;
+        }
+
+        .demo-cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-top: 48px;
+            text-align: left;
+        }
+
+        .demo-card {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(12px);
+            transition: all 0.3s;
+        }
+        .demo-card:hover {
+            background: rgba(255,255,255,0.08);
+            border-color: rgba(37, 99, 235, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .demo-card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: rgba(37, 99, 235, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+            font-size: 24px;
+        }
+
+        .demo-card h3 {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .demo-card p {
+            font-size: 13px;
+            color: #94a3b8;
+            line-height: 1.5;
+        }
+
+        .demo-code {
+            max-width: 800px;
+            margin: 48px auto;
+            padding: 0 24px;
+        }
+
+        .demo-code-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: #1e293b;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-bottom: none;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .demo-code-header span {
+            font-size: 13px;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .demo-code-dots {
+            display: flex;
+            gap: 6px;
+        }
+        .demo-code-dots span {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .demo-code-dots span:nth-child(1) { background: #ef4444; }
+        .demo-code-dots span:nth-child(2) { background: #f59e0b; }
+        .demo-code-dots span:nth-child(3) { background: #22c55e; }
+
+        .demo-code pre {
+            background: #0f172a;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-top: none;
+            border-radius: 0 0 12px 12px;
+            padding: 20px;
+            overflow-x: auto;
+            font-size: 13px;
+            line-height: 1.8;
+            color: #e2e8f0;
+        }
+
+        .demo-code .comment { color: #64748b; }
+        .demo-code .keyword { color: #60a5fa; }
+        .demo-code .string { color: #34d399; }
+        .demo-code .prop { color: #f59e0b; }
+
+        .demo-footer {
+            text-align: center;
+            padding: 40px 24px;
+            color: #475569;
+            font-size: 13px;
+        }
+
+        @media (max-width: 768px) {
+            .demo-hero h1 { font-size: 2rem; }
+            .demo-cards { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-hero">
+        <div class="demo-badge">
+            <span>●</span>
+            Live Chat Widget — Demo
+        </div>
+        <h1>Chat ao Vivo para seus Clientes</h1>
+        <p>
+            Um widget de chat leve e elegante que se integra diretamente ao CRM FVC.
+            Seus leads conversam pelo site, a IA Mariana responde instantaneamente,
+            e você pode assumir a conversa a qualquer momento.
+        </p>
+
+        <div class="demo-cards">
+            <div class="demo-card">
+                <div class="demo-card-icon">🤖</div>
+                <h3>IA Automática</h3>
+                <p>A Mariana responde seus leads 24h por dia, com contexto e personalidade.</p>
+            </div>
+            <div class="demo-card">
+                <div class="demo-card-icon">👨‍💼</div>
+                <h3>Intervenção Humana</h3>
+                <p>Assuma qualquer conversa com 1 clique direto no CRM.</p>
+            </div>
+            <div class="demo-card">
+                <div class="demo-card-icon">⚡</div>
+                <h3>Ultra Leve</h3>
+                <p>Widget de ~15KB sem dependências. Não afeta a performance do site.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="demo-code">
+        <div class="demo-code-header">
+            <div class="demo-code-dots"><span></span><span></span><span></span></div>
+            <span>Código de Incorporação</span>
+        </div>
+        <pre><code><span class="comment">&lt;!-- CRM FVC Live Chat --&gt;</span>
+<span class="keyword">&lt;script&gt;</span>
+  window.<span class="prop">CRM_FVC_CHAT</span> = {
+    <span class="prop">supabaseUrl</span>: <span class="string">'https://xulikstntjbovzrcsqkq.supabase.co'</span>,
+    <span class="prop">supabaseKey</span>: <span class="string">'SUA_ANON_KEY_AQUI'</span>,
+    <span class="prop">primaryColor</span>: <span class="string">'#2563eb'</span>,
+    <span class="prop">greeting</span>: <span class="string">'Olá! 👋 Como posso te ajudar?'</span>,
+    <span class="prop">title</span>: <span class="string">'Chat ao Vivo'</span>,
+    <span class="prop">position</span>: <span class="string">'bottom-right'</span>
+  };
+<span class="keyword">&lt;/script&gt;</span>
+<span class="keyword">&lt;script</span> <span class="prop">src</span>=<span class="string">"https://seu-dominio.com/chat-widget.js"</span> <span class="keyword">defer&gt;&lt;/script&gt;</span></code></pre>
+    </div>
+
+    <div class="demo-footer">
+        <p>💬 Clique no botão azul no canto inferior direito para testar</p>
+    </div>
+
+    <!-- ─── Widget Integration ─── -->
+    <script>
+        window.CRM_FVC_CHAT = {
+            supabaseUrl: 'https://xulikstntjbovzrcsqkq.supabase.co',
+            supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh1bGlrc3RudGpib3Z6cmNzcWtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI0NjI3MTcsImV4cCI6MjA4ODAzODcxN30.p4ljYTpCrvTqxMeu4SRMkjza-67uEBZADo80pvXFpjU',
+            primaryColor: '#2563eb',
+            greeting: 'Olá! 👋 Sou a Mariana, assistente do escritório. Como posso te ajudar hoje?',
+            title: 'Felipe Viccari Advocacia',
+            subtitle: 'Atendimento online',
+            position: 'bottom-right',
+            requireInfo: false
+        };
+    </script>
+    <script src="/chat-widget.js"></script>
+</body>
+</html>
