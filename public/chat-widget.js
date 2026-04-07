@@ -28,7 +28,7 @@
     supabaseKey: '',
     webhookUrl: '',
     primaryColor: '#2563eb',
-    greeting: 'Olá! 👋 Como posso te ajudar hoje?',
+    greeting: '',
     title: 'Chat ao Vivo',
     subtitle: 'Atendimento instantâneo',
     position: 'bottom-right',
@@ -696,7 +696,10 @@
       .crm-chat-messages::-webkit-scrollbar { width: 4px; }
       .crm-chat-messages::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 
-      .crm-chat-msg { display: flex; flex-direction: column; max-width: 80%; animation: crm-chat-msg-in 0.25s ease; }
+      .crm-chat-msg { display: flex; flex-direction: column; max-width: 85%; animation: crm-chat-msg-in 0.25s ease; }
+      @media (max-width: 480px) {
+        .crm-chat-msg { max-width: 90%; }
+      }
       .crm-chat-msg-visitor { align-self: flex-end; align-items: flex-end; }
       .crm-chat-msg-agent { align-self: flex-start; align-items: flex-start; }
 
