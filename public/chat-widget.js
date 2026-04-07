@@ -133,18 +133,44 @@
     const link = e.target.closest('a[href*="#abrir-chat"], button[onclick*="abrir-chat"]');
     if (link) {
       e.preventDefault();
+      e.stopPropagation();
       if (!isOpen) toggleChat();
+      // Limpa o hash da URL sem recarregar a página
+      if (window.location.hash.includes('abrir-chat')) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      return false;
     }
-  });
+    // Intercepta links completos que contenham #abrir-chat (ex: https://site.com#abrir-chat)
+    const fullLink = e.target.closest('a[href*="abrir-chat"]');
+    if (fullLink) {
+      const href = fullLink.getAttribute('href') || '';
+      if (href.includes('#abrir-chat')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) toggleChat();
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        return false;
+      }
+    }
+  }, true); // useCapture = true para interceptar antes do browser
 
   // Abre o chat se a URL já contém #abrir-chat (acesso direto)
   if (window.location.hash === '#abrir-chat') {
-    setTimeout(() => { if (!isOpen) toggleChat(); }, 500);
+    setTimeout(() => {
+      if (!isOpen) toggleChat();
+      // Limpa o hash após abrir
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }, 500);
   }
 
   // Detecta mudança de hash em tempo real
   window.addEventListener('hashchange', () => {
-    if (window.location.hash === '#abrir-chat' && !isOpen) toggleChat();
+    if (window.location.hash === '#abrir-chat') {
+      if (!isOpen) toggleChat();
+      // Limpa o hash após abrir
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   });
 
   // ─── Functions ──────────────────────────────────────────
