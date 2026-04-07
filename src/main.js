@@ -230,25 +230,30 @@ function renderDashboard() {
     const _chartRangeLabel = `${_fmt(_start)} – ${_fmt(_today)}`;
     contentArea.innerHTML = `
         <div class="dashboard-grid">
-            <div class="stat-card">
+            <div class="stat-card stat-card-compact">
                 <div class="stat-header"><span>Leads em Negociação</span><i data-lucide="user-check"></i></div>
                 <div class="stat-value" id="dash-contacts-count">...</div>
                 <div class="stat-footer trend-up"><span>Total na aba Conversão</span></div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card stat-card-compact">
                 <div class="stat-header"><span>Mensagens (24h)</span><i data-lucide="send"></i></div>
                 <div class="stat-value" id="dash-daily-count">...</div>
                 <div class="stat-footer trend-up" id="dash-daily-footer"><span>Hoje</span></div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card stat-card-compact">
                 <div class="stat-header"><span>Mensagens (30d)</span><i data-lucide="calendar"></i></div>
                 <div class="stat-value" id="dash-monthly-count">...</div>
                 <div class="stat-footer trend-up" id="dash-monthly-footer"><span>Mês atual</span></div>
             </div>
-            <div class="stat-card">
+            <div class="stat-card stat-card-compact">
                 <div class="stat-header"><span>Volume Total</span><i data-lucide="message-circle"></i></div>
                 <div class="stat-value" id="dash-total-messages">...</div>
                 <div class="stat-footer trend-up"><span>Histórico acumulado</span></div>
+            </div>
+            <div class="stat-card stat-card-compact">
+                <div class="stat-header"><span>Chat Widget</span><i data-lucide="globe"></i></div>
+                <div class="stat-value" id="dash-widget-count">...</div>
+                <div class="stat-footer trend-up"><span>Conversas ativas no site</span></div>
             </div>
         </div>
         <div class="dashboard-charts-row" style="margin-top: 24px; display: grid; grid-template-columns: 2fr 1fr; gap: 24px;">
@@ -362,6 +367,20 @@ async function updateDashCounts() {
 
     } catch (e) {
         console.error("Dashboard count error:", e);
+    }
+
+    // 5. Chat Widget conversations (active)
+    try {
+        const { count: widgetCount, error: widgetError } = await supabase
+            .from('chat_conversations')
+            .select('*', { count: 'exact', head: true })
+            .neq('status', 'resolved');
+        if (!widgetError && document.getElementById('dash-widget-count')) {
+            document.getElementById('dash-widget-count').textContent = widgetCount || 0;
+        }
+    } catch (e) {
+        console.warn('Widget count error:', e);
+        if (document.getElementById('dash-widget-count')) document.getElementById('dash-widget-count').textContent = '0';
     }
 }
 
@@ -560,7 +579,7 @@ async function fetchLeads() {
             data.forEach(l => {
                 if (!latestDate[l.session_id] && l.created_at) latestDate[l.session_id] = l.created_at;
             });
-            const uniqueLeads = [...new Set(data.map(l => l.session_id))];
+            const uniqueLeads = [...new Set(data.map(l => l.session_id))].filter(sid => !sid.startsWith('chat_web_'));
             body.innerHTML = uniqueLeads.map(sid => {
                 const sidDigits = String(sid).replace(/\D/g, '').slice(-8);
                 const inCobranca = sidDigits ? cobrancaSet.has(sidDigits) : false;
@@ -822,6 +841,8 @@ async function fetchConversas() {
             const seen = new Set();
             const uniqueSessions = data.filter(item => {
                 if (seen.has(item.session_id)) return false;
+                // Filtra conversas do chat widget (não são WhatsApp)
+                if (item.session_id && item.session_id.startsWith('chat_web_')) return false;
                 seen.add(item.session_id);
                 return true;
             });

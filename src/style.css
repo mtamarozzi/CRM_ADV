@@ -290,8 +290,8 @@ body {
 /* Cards & Widgets */
 .dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 24px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
     margin-bottom: 32px;
 }
 
@@ -307,6 +307,23 @@ body {
     flex-direction: column;
     gap: 8px;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.stat-card-compact {
+    padding: 14px;
+    gap: 4px;
+}
+
+.stat-card-compact .stat-value {
+    font-size: 1.5rem;
+}
+
+.stat-card-compact .stat-header {
+    font-size: 0.78rem;
+}
+
+.stat-card-compact .stat-footer {
+    font-size: 0.75rem;
 }
 
 .stat-card:hover {
@@ -986,7 +1003,7 @@ tr:hover td {
 
 @media (max-width: 1200px) {
     .dashboard-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(3, 1fr);
     }
 }
 

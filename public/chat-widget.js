@@ -7,6 +7,7 @@
  *   window.CRM_FVC_CHAT = {
  *     supabaseUrl: 'https://xulikstntjbovzrcsqkq.supabase.co',
  *     supabaseKey: 'SUA_ANON_KEY',
+ *     webhookUrl: 'https://webhook.hubautomacao.pro/webhook/chat-widget-message',
  *     primaryColor: '#2563eb',
  *     greeting: 'Olá! Como posso te ajudar?',
  *     title: 'Chat ao Vivo',
@@ -25,6 +26,7 @@
   const CFG = Object.assign({
     supabaseUrl: '',
     supabaseKey: '',
+    webhookUrl: '',
     primaryColor: '#2563eb',
     greeting: 'Olá! 👋 Como posso te ajudar hoje?',
     title: 'Chat ao Vivo',
@@ -38,6 +40,10 @@
   if (!CFG.supabaseUrl || !CFG.supabaseKey) {
     console.error('[CRM FVC Chat] supabaseUrl e supabaseKey são obrigatórios.');
     return;
+  }
+
+  if (!CFG.webhookUrl) {
+    console.warn('[CRM FVC Chat] webhookUrl não configurada. A IA não responderá automaticamente.');
   }
 
   // ─── Supabase Client (minimalista, sem SDK pesado) ───────
@@ -121,6 +127,26 @@
     chatBody.style.display = 'flex';
   }
 
+  // ─── CTA Button Integration ─────────────────────────────
+  // Abre o chat quando qualquer link com href="#abrir-chat" for clicado
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[href*="#abrir-chat"], button[onclick*="abrir-chat"]');
+    if (link) {
+      e.preventDefault();
+      if (!isOpen) toggleChat();
+    }
+  });
+
+  // Abre o chat se a URL já contém #abrir-chat (acesso direto)
+  if (window.location.hash === '#abrir-chat') {
+    setTimeout(() => { if (!isOpen) toggleChat(); }, 500);
+  }
+
+  // Detecta mudança de hash em tempo real
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#abrir-chat' && !isOpen) toggleChat();
+  });
+
   // ─── Functions ──────────────────────────────────────────
 
   function toggleChat() {
@@ -194,7 +220,7 @@
     if (!msgContainer) return;
     msgContainer.innerHTML = messages.map(msg => {
       const isVisitor = msg.sender_type === 'visitor';
-      const senderLabel = msg.sender_type === 'ai' ? '🤖 Assistente'
+      const senderLabel = msg.sender_type === 'ai' ? '👩‍💼 Mariana'
         : msg.sender_type === 'human' ? '👨‍💼 Atendente'
           : '';
       const time = new Date(msg.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -222,10 +248,39 @@
       await initConversation();
     }
 
+    // 1. Insert visitor message into Supabase
     await insertMessage('visitor', localStorage.getItem('crm_fvc_visitor_name') || 'Visitante', text);
 
     // Show typing indicator
     showTyping(true);
+
+    // O n8n será notificado automaticamente via Supabase Database Webhook
+    // Não é necessário chamar o webhook diretamente do browser
+  }
+
+  let _lastWebhookCall = 0;
+  async function notifyWebhook(content) {
+    // Debounce: ignora chamadas dentro de 3 segundos
+    const now = Date.now();
+    if (now - _lastWebhookCall < 3000) return;
+    _lastWebhookCall = now;
+
+    try {
+      fetch(CFG.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          content: content,
+          sender_type: 'visitor',
+          sender_name: localStorage.getItem('crm_fvc_visitor_name') || 'Visitante',
+          visitor_id: visitorId,
+          page_url: window.location.href
+        })
+      }).catch(() => {});
+    } catch (err) {
+      console.error('[CRM FVC Chat] Erro ao notificar webhook:', err);
+    }
   }
 
   async function insertMessage(senderType, senderName, content) {
@@ -299,17 +354,21 @@
           if (data.event === 'postgres_changes' && data.payload?.data) {
             const record = data.payload.data.record;
             if (record && record.conversation_id === conversationId) {
-              // Avoid duplicates
+              // Avoid duplicates by ID
               if (!messages.find(m => m.id === record.id)) {
-                messages.push(record);
-                renderMessages();
-                showTyping(false);
+                // Only add non-visitor messages from Realtime
+                // Visitor messages are already added locally via insertMessage()
+                if (record.sender_type !== 'visitor') {
+                  messages.push(record);
+                  renderMessages();
+                  showTyping(false);
 
-                // If chat is closed, show badge
-                if (!isOpen && record.sender_type !== 'visitor') {
-                  const count = parseInt(badge.textContent || '0') + 1;
-                  badge.textContent = count;
-                  badge.style.display = 'flex';
+                  // If chat is closed, show badge
+                  if (!isOpen) {
+                    const count = parseInt(badge.textContent || '0') + 1;
+                    badge.textContent = count;
+                    badge.style.display = 'flex';
+                  }
                 }
               }
             }
@@ -358,7 +417,7 @@
         <div class="crm-chat-header">
           <div class="crm-chat-header-info">
             <div class="crm-chat-header-avatar">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="m2 14 6-6 6 6 6-6"/></svg>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/><path d="M12 3C9.5 3 8 4.5 8 4.5S9 3.5 12 3.5 16 4.5 16 4.5 14.5 3 12 3z"/></svg>
             </div>
             <div>
               <div class="crm-chat-header-title">${escapeHtml(CFG.title)}</div>
