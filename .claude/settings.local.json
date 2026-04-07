@@ -10,7 +10,17 @@
       "mcp__plugin_context-mode_context-mode__ctx_execute",
       "mcp__claude_ai_Supabase__get_edge_function",
       "Bash(npm run:*)",
-      "mcp__claude_ai_Supabase__get_logs"
+      "mcp__claude_ai_Supabase__get_logs",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
+      "Bash(find /c/Users/User/Documents/CRM_FVC/src -type f ! -path */node_modules/*)",
+      "Bash(git rm:*)",
+      "Bash(npm audit:*)",
+      "Bash(npx:*)",
+      "Bash(where npx:*)",
+      "mcp__plugin_context-mode_context-mode__ctx_index"
     ]
   }
 }
