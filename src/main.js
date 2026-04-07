@@ -321,11 +321,12 @@ async function updateDashCounts() {
             }
         }
 
-        // 2. Daily Conversations (Messages today)
+        // 2. Daily Conversations (Messages today - WhatsApp only)
         const { count: dailyCount, error: dailyError } = await supabase
             .from(TABLE_NAME)
             .select('*', { count: 'exact', head: true })
-            .gte('created_at', startOfToday);
+            .gte('created_at', startOfToday)
+            .not('session_id', 'like', 'chat_web_%');
             
         if (dailyError) {
             console.warn("Daily count error:", dailyError.message);
@@ -336,11 +337,12 @@ async function updateDashCounts() {
             }
         }
 
-        // 3. Monthly Conversations (Messages this month)
+        // 3. Monthly Conversations (Messages this month - WhatsApp only)
         const { count: monthlyCount, error: monthlyError } = await supabase
             .from(TABLE_NAME)
             .select('*', { count: 'exact', head: true })
-            .gte('created_at', startOfMonth);
+            .gte('created_at', startOfMonth)
+            .not('session_id', 'like', 'chat_web_%');
             
         if (monthlyError) {
             console.warn("Monthly count error:", monthlyError.message);
@@ -351,10 +353,11 @@ async function updateDashCounts() {
             }
         }
         
-        // 4. Total Messages
+        // 4. Total Messages (WhatsApp only)
         const { count: totalCount, error: totalError } = await supabase
             .from(TABLE_NAME)
-            .select('*', { count: 'exact', head: true });
+            .select('*', { count: 'exact', head: true })
+            .not('session_id', 'like', 'chat_web_%');
 
         if (totalError) {
             console.warn("Total count error:", totalError.message);
