@@ -208,6 +208,12 @@ function setupNavigation() {
                 searchInput.value = '';
             }
             
+            // Limpa polling do dashboard ao sair da aba
+            if (window._dashPollInterval) {
+                clearInterval(window._dashPollInterval);
+                window._dashPollInterval = null;
+            }
+
             // Add transition effect
             contentArea.style.opacity = '0';
             contentArea.style.transform = 'translateY(10px)';
@@ -305,6 +311,17 @@ function renderDashboard() {
     renderDashboardCharts();
     updateAIPerformanceMetrics();
     refreshIcons();
+
+    // Polling: atualiza contadores a cada 30s enquanto dashboard visível
+    if (window._dashPollInterval) clearInterval(window._dashPollInterval);
+    window._dashPollInterval = setInterval(() => {
+        if (document.getElementById('dash-daily-count')) {
+            updateDashCounts();
+        } else {
+            clearInterval(window._dashPollInterval);
+            window._dashPollInterval = null;
+        }
+    }, 30000);
 }
 
 async function updateDashCounts() {
@@ -1118,9 +1135,10 @@ function setupRealtime() {
             }
 
             // 4. Atualiza a tela de Dashboard se ela estiver renderizada
-            const dashDiv = document.getElementById('dash-totals-mflow');
-            if (dashDiv && typeof fetchDashboardData === 'function') {
-                fetchDashboardData();
+            const dashDiv = document.getElementById('dash-daily-count');
+            if (dashDiv) {
+                updateDashCounts();
+                renderDashboardCharts();
             }
         })
         .subscribe();
